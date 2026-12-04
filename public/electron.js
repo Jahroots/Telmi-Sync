@@ -6,6 +6,7 @@ import mainEventDownloadFFmpeg from './MainEvents/DownloadFFmpeg.js'
 import mainEventLocalStoriesReader from './MainEvents/LocalStories.js'
 import mainEventLocalMusicReader from './MainEvents/LocalMusic.js'
 import mainEventStores from './MainEvents/Stores.js'
+import mainEventAudiobookshelf from './MainEvents/Audiobookshelf.js'
 import mainEventRSSFeed from './MainEvents/RSSFeed.js'
 import mainEventTelmiOS from './MainEvents/TelmiOS.js'
 import mainEventTelmiOSStoriesReader from './MainEvents/TelmiOSStories.js'
@@ -48,6 +49,7 @@ function createWindow() {
   mainEventLocalStoriesReader(mainWindow)
   mainEventLocalMusicReader(mainWindow)
   mainEventStores(mainWindow)
+  mainEventAudiobookshelf(mainWindow)
   mainEventRSSFeed(mainWindow)
   mainEventTelmiOS(mainWindow)
   mainEventTelmiOSStoriesReader(mainWindow)

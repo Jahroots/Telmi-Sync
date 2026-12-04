@@ -11,11 +11,12 @@ const
   },
   findAudio = (dir, fileName) => findFile(dir, fileName, ['.mp3', '.webm', '.wma', '.ogg', '.flac', '.m4a', '.mp4a', '.aac', '.wav', '.txt']),
 
-  convertAudio = async (fromPath, toPath, forceConverting, forceVolume) => {
-    await convertAudioToMp3(fromPath, toPath, forceConverting, forceVolume)
+  convertAudio = async (fromPath, toPath, forceConverting, forceVolume, segment) => {
+    await convertAudioToMp3(fromPath, toPath, forceConverting, forceVolume, segment)
   },
 
-  convertAudios = (srcAudios, dstAudios, index, length, onEnd, forceConverting, forceVolume) => {
+  // segments: optional array parallel to srcAudios ({start, end} | null)
+  convertAudios = (srcAudios, dstAudios, index, length, onEnd, forceConverting, forceVolume, segments = []) => {
     if (!srcAudios.length) {
       onEnd(index)
       return
@@ -28,11 +29,12 @@ const
         }
         const
           srcAudio = srcAudios.shift(),
-          dstAudio = dstAudios.shift()
+          dstAudio = dstAudios.shift(),
+          segment = segments.shift() || null
 
         process.stdout.write('*converting-audio*' + (index++) + '*' + length + '*')
 
-        convertAudio(srcAudio, dstAudio, forceConverting, forceVolume).finally(callback)
+        convertAudio(srcAudio, dstAudio, forceConverting, forceVolume, segment).finally(callback)
         return true
       }
     ).finally(() => onEnd(index))

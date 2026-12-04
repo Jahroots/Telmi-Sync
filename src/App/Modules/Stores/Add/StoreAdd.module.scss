@@ -10,3 +10,17 @@
 .inputMaxWidth {
   max-width: 500px;
 }
+
+.absList {
+  max-height: 300px;
+  overflow-y: auto;
+  margin-top: 10px;
+  border: 1px solid $white10;
+  border-radius: 10px;
+}
+
+.absItem {
+  display: block;
+  padding: 6px 10px;
+  cursor: pointer;
+}

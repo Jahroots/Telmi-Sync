@@ -6,6 +6,7 @@ import runProcess from './Processes/RunProcess.js'
 import * as path from 'path'
 import {rmFile} from './Helpers/Files.js'
 import {stripHtmlTags} from './Helpers/Strings.js'
+import {absGetItem, absItemToStorePayload} from './Helpers/Audiobookshelf.js'
 
 const checkStore = (store) => {
   return typeof store === 'object' && store !== null &&
@@ -140,7 +141,12 @@ function mainEventStores(mainWindow) {
   ipcMain.on(
     'store-remote-get',
     async (event, store) => {
-      if (checkStore(store)) {
+      if (checkStore(store) && store.abs) {
+        // Audiobookshelf library item, exposed like an RSS feed
+        absGetItem(store.abs.baseUrl, store.abs.token, store.abs.itemId)
+          .then((item) => mainWindow.webContents.send('store-remote-data', absItemToStorePayload(item, store.abs.baseUrl, store.abs.token)))
+          .catch((e) => console.log(e.toString()))
+      } else if (checkStore(store)) {
         requestJsonOrXml(store.url, {})
           .then((response) => {
             if (response.rss !== undefined) {

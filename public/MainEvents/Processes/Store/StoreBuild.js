@@ -10,6 +10,7 @@ import {generateDirNameStory} from '../../Helpers/Stories.js'
 import {createPathDirectories, rmDirectory} from '../../Helpers/Files.js'
 import {downloadFile} from '../../Helpers/Request.js'
 import {stripHtmlTags} from '../../Helpers/Strings.js'
+import {parseSegment, stripSegment, stripToken} from '../../Helpers/Audiobookshelf.js'
 
 const
   tmpFolder = initTmpPath('store-builder'),
@@ -91,11 +92,25 @@ const
       return downloadAudio(srcAudios, dstAudios, errorDownload, index, countFiles, callback, i + 1)
     }
 
+    // chapters of one file share its download (url#t=start,end)
+    const baseUrl = stripSegment(srcAudios[i].download)
+    if (dstAudios[baseUrl] !== undefined) {
+      return downloadAudio(
+        srcAudios,
+        {...dstAudios, [srcAudios[i].download]: dstAudios[baseUrl]},
+        errorDownload,
+        index,
+        countFiles,
+        callback,
+        i + 1
+      )
+    }
+
     const dstAudio = path.join(tmpFolder, Date.now().toString(36))
-    downloadFile(srcAudios[i].download, dstAudio, () => {})
+    downloadFile(baseUrl, dstAudio, () => {})
       .then(() => downloadAudio(
         srcAudios,
-        {...dstAudios, [srcAudios[i].download]: dstAudio},
+        {...dstAudios, [srcAudios[i].download]: dstAudio, [baseUrl]: dstAudio},
         errorDownload,
         index,
         countFiles,
@@ -368,7 +383,7 @@ function main(jsonPath) {
               srcImagesMain = imagesMain.map((v) => srcLocalImageMain[v.image] !== undefined ? srcLocalImageMain[v.image] : Object.values(srcLocalImage)[0])
 
             if (errorDownloadImage.length) {
-              metadata.description += '\n\nDOWNLOAD IMAGE ERROR :\n' + errorDownloadImage.map((v) => v.title + ' : ' + v.image).join('\n')
+              metadata.description += '\n\nDOWNLOAD IMAGE ERROR :\n' + errorDownloadImage.map((v) => v.title + ' : ' + stripToken(v.image)).join('\n')
             }
 
             downloadAudios(
@@ -382,7 +397,7 @@ function main(jsonPath) {
                 }
 
                 if (errorDownloadAudio.length) {
-                  metadata.description += '\n\nDOWNLOAD AUDIO ERROR :\n' + errorDownloadAudio.map((v) => v.title + ' : ' + v.download).join('\n')
+                  metadata.description += '\n\nDOWNLOAD AUDIO ERROR :\n' + errorDownloadAudio.map((v) => v.title + ' : ' + stripToken(stripSegment(v.download))).join('\n')
                 }
 
                 const
@@ -459,15 +474,20 @@ function main(jsonPath) {
                               ...acc.srcStories,
                               ...audioListNodes.audioToPath[storyUrl].map(() => srcLocalAudio[storyUrl])
                             ],
+                            segStories: [
+                              ...acc.segStories,
+                              ...audioListNodes.audioToPath[storyUrl].map(() => parseSegment(storyUrl))
+                            ],
                             dstStories: [
                               ...acc.dstStories,
                               ...audioListNodes.audioToPath[storyUrl].map((v) => path.join(dstPathAudio, v))
                             ]
                           }),
-                          {srcStories: [], dstStories: []}
+                          {srcStories: [], segStories: [], dstStories: []}
                         ),
                         srcAudio = [...ttsAudio.srcTts, ...storiesAudio.srcStories],
-                        dstAudio = [...ttsAudio.dstTts, ...storiesAudio.dstStories]
+                        dstAudio = [...ttsAudio.dstTts, ...storiesAudio.dstStories],
+                        segAudio = [...ttsAudio.srcTts.map(() => null), ...storiesAudio.segStories]
 
                       convertAudios(
                         srcAudio,
@@ -487,7 +507,8 @@ function main(jsonPath) {
                             .catch(() => process.stderr.write('file-not-found'))
                         },
                         false,
-                        false
+                        false,
+                        segAudio
                       )
                     }
                   )

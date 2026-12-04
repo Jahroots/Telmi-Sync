@@ -33,10 +33,11 @@ const
       })
     })
   },
-  ffmpegAudioToMp3 = (srcFile, dstMp3, bitrate, maxVolume) => {
+  ffmpegAudioToMp3 = (srcFile, dstMp3, bitrate, maxVolume, segment) => {
     return new Promise((resolve, reject) => {
       rmFile(dstMp3)
       const stream = spawn(getFFmpegFilePath(), [
+        ...(segment ? ['-ss', String(segment.start), '-t', String(segment.end - segment.start)] : []),
         '-i', srcFile,
         '-map_metadata', '-1',
         '-map_chapters', '-1',
@@ -55,7 +56,12 @@ const
       })
     })
   },
-  convertAudioToMp3 = (srcFile, dstMp3, forceConverting, forceVolume) => {
+  // segment ({start, end} in seconds) cuts a chapter out of a larger file.
+  // ponytail: fixed bitrate, skips getAudioInfos (full decode of the whole file for each chapter); tune if size matters
+  convertAudioToMp3 = (srcFile, dstMp3, forceConverting, forceVolume, segment) => {
+    if (segment) {
+      return ffmpegAudioToMp3(srcFile, dstMp3, 128, 0, segment)
+    }
     return new Promise((resolve, reject) => {
       getAudioInfos(srcFile)
         .then(([infos, maxVolume]) => {

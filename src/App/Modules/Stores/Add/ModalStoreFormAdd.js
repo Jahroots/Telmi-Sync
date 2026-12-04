@@ -3,6 +3,7 @@ import {useLocale} from '../../../Components/Locale/LocaleHooks.js'
 import ModalLayoutPadded from '../../../Components/Modal/ModalLayoutPadded.js'
 import ButtonsContainer from '../../../Components/Buttons/ButtonsContainer.js'
 import ButtonIconTextCheck from '../../../Components/Buttons/IconsTexts/ButtonIconTextCheck.js'
+import ButtonIconTextCloud from '../../../Components/Buttons/IconsTexts/ButtonIconTextCloud.js'
 import InputText from '../../../Components/Form/Input/InputText.js'
 import ModalTitle from '../../../Components/Modal/ModalTitle.js'
 import ModalContent from '../../../Components/Modal/ModalContent.js'
@@ -10,7 +11,7 @@ import Form from '../../../Components/Form/Form.js'
 
 import styles from './StoreAdd.module.scss'
 
-function ModalStoreFormAdd({onValidate, onClose}) {
+function ModalStoreFormAdd({onValidate, onClose, onAbs}) {
   const
     {getLocale} = useLocale(),
     nameRef = useRef(),
@@ -38,6 +39,12 @@ function ModalStoreFormAdd({onValidate, onClose}) {
                        ref={urlRef}/>
           </ModalContent>
           <ButtonsContainer>
+            <ButtonIconTextCloud text={getLocale('store-add-abs')}
+                                 rounded={true}
+                                 onClick={() => {
+                                   onClose()
+                                   onAbs()
+                                 }}/>
             <ButtonIconTextCheck text={getLocale('save')}
                                  rounded={true}
                                  onClick={() => {

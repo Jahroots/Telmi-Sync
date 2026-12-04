@@ -4,7 +4,7 @@ import {useStoreAudioBuilder} from './Provider/StoreAudioBuilderProviderHooks.js
 import {useLocale} from '../../../../Components/Locale/LocaleHooks.js'
 import {useModal} from '../../../../Components/Modal/ModalHooks.js'
 import {stringSlugify} from '../../../../Helpers/String.js'
-import {doAudioListValidation} from './Provider/StoreBuilderHelpers.js'
+import {doAudioListValidation, getDefaultCategory} from './Provider/StoreBuilderHelpers.js'
 import Table from '../../../../Components/Table/Table.js'
 import ButtonExternalLink from '../../../../Components/Link/ButtonExternalLink.js'
 import ButtonIconTextDownload from '../../../../Components/Buttons/IconsTexts/ButtonIconTextDownload.js'
@@ -59,6 +59,24 @@ function StoreAudioListContent({store, storeData}) {
         })
       },
       [addModal, audioList, getLocale, rmModal, storeData]
+    ),
+
+    // Audiobookshelf already knows the chapter order: build the pack from all of them, no manual selection.
+    // No intro question either (empty question => StoreBuild skips its audio)
+    onBuildPackAll = useCallback(
+      () => {
+        addModal((key) => {
+          const modal = <ModalStoreAudioBuilderForm key={key}
+                                                    store={storeData.store}
+                                                    audioList={doAudioListValidation({
+                                                      ...getDefaultCategory('', ''),
+                                                      audio: storeData.data.map((s) => ({...s, store: storeData.store.title}))
+                                                    })}
+                                                    onClose={() => rmModal(modal)}/>
+          return modal
+        })
+      },
+      [addModal, rmModal, storeData]
     )
 
   return <>
@@ -102,6 +120,12 @@ function StoreAudioListContent({store, storeData}) {
               <StoreAudioBuilderCategory audioListKeys={[]}
                                          getStoriesSelected={getStoriesSelected}/>
             </ul>
+            {
+              store.abs !== undefined && storeData.data.length > 0 &&
+              <ButtonIconTextDownload text={getLocale('stories-create-pack-abs', storeData.data.length)}
+                                      onClick={onBuildPackAll}
+                                      rounded={true}/>
+            }
             <ButtonIconTextDownload text={getLocale('stories-create-pack')}
                                     onClick={onBuildPack}
                                     rounded={true}/>
