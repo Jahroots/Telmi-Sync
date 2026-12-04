@@ -1,23 +1,19 @@
-import {requestJson} from './Request.js'
+import {pathToFileURL} from 'node:url'
+import {downloadFile, requestJson} from './Request.js'
 import {stripHtmlTags} from './Strings.js'
 
 // A chapter of a single-file audiobook is addressed as "<file url>#t=<start>,<end>" (seconds).
 // The fragment is never sent over HTTP: StoreBuild downloads the file once and cuts it with ffmpeg.
 const
   segmentRegExp = /#t=([0-9.]+),([0-9.]+)$/,
-  tokenRegExp = /([?&])token=[^&#]*&?/,
 
   stripSlash = (url) => url.trim().replace(/\/+$/, ''),
-  withToken = (url, token) => url + (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(token),
 
   parseSegment = (url) => {
     const match = typeof url === 'string' ? url.match(segmentRegExp) : null
     return match === null ? null : {start: parseFloat(match[1]), end: parseFloat(match[2])}
   },
   stripSegment = (url) => url.replace(segmentRegExp, ''),
-
-  // Never leave the API token in text written to the story pack (metadata.json goes to the SD card).
-  stripToken = (url) => typeof url === 'string' ? url.replace(tokenRegExp, '$1').replace(/[?&]$/, '') : url,
 
   absRequest = (baseUrl, token, apiPath) => requestJson(
     stripSlash(baseUrl) + '/api' + apiPath,
@@ -49,21 +45,32 @@ const
 
   absGetItem = (baseUrl, token, itemId) => absRequest(baseUrl, token, '/items/' + encodeURIComponent(itemId)),
 
+  absCoverUrl = (baseUrl, itemId) => stripSlash(baseUrl) + '/api/items/' + itemId + '/cover',
+
+  // The renderer cannot send an Authorization header from an <img>, and the key must not be in a URL:
+  // download the cover here (Bearer) and hand a local file:// URL to the renderer.
+  absDownloadCover = (baseUrl, token, itemId, dstPath) => downloadFile(
+    absCoverUrl(baseUrl, itemId),
+    dstPath,
+    () => {},
+    {'Authorization': 'Bearer ' + token}
+  ).then(() => pathToFileURL(dstPath).href),
+
   fileTitle = (audioFile) => {
     const tags = audioFile.metaTags || {}
     return tags.tagTitle || (audioFile.metadata.filename || '').replace(/\.[^.]+$/, '')
   },
 
-  // ABS library item (GET /api/items/:id) -> same payload as an RSS feed in `store-remote-get`
-  absItemToStorePayload = (item, baseUrl, token) => {
+  // ABS library item (GET /api/items/:id) -> same payload as an RSS feed in `store-remote-get`.
+  // No credential in any URL: audio files are downloaded with an Authorization header (see StoreBuild).
+  absItemToStorePayload = (item, baseUrl, cover) => {
     const
       base = stripSlash(baseUrl),
       meta = item.media.metadata,
       files = [...item.media.audioFiles].sort((a, b) => a.index - b.index),
       chapters = item.media.chapters || [],
       author = meta.authorName || '',
-      cover = withToken(base + '/api/items/' + item.id + '/cover', token),
-      fileUrl = (f) => withToken(base + '/api/items/' + item.id + '/file/' + f.ino, token),
+      fileUrl = (f) => base + '/api/items/' + item.id + '/file/' + f.ino,
 
       // one file + several chapters (m4b) -> one entry per chapter, otherwise one entry per file
       parts = files.length === 1 && chapters.length > 1 ?
@@ -115,9 +122,10 @@ const
 export {
   parseSegment,
   stripSegment,
-  stripToken,
   absGetLibraries,
   absGetItems,
   absGetItem,
+  absCoverUrl,
+  absDownloadCover,
   absItemToStorePayload
 }

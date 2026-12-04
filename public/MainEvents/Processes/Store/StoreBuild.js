@@ -10,10 +10,22 @@ import {generateDirNameStory} from '../../Helpers/Stories.js'
 import {createPathDirectories, rmDirectory} from '../../Helpers/Files.js'
 import {downloadFile} from '../../Helpers/Request.js'
 import {stripHtmlTags} from '../../Helpers/Strings.js'
-import {parseSegment, stripSegment, stripToken} from '../../Helpers/Audiobookshelf.js'
+import {fileURLToPath} from 'node:url'
+import {parseSegment, stripSegment} from '../../Helpers/Audiobookshelf.js'
 
 const
   tmpFolder = initTmpPath('store-builder'),
+
+  // Audiobookshelf API keys by server origin, given by the main process through the environment (not argv)
+  absTokens = JSON.parse(process.env.ABS_TOKENS || '{}'),
+  authHeaders = (url) => {
+    try {
+      const token = absTokens[new URL(url).origin]
+      return token ? {'Authorization': 'Bearer ' + token} : {}
+    } catch (ignored) {
+      return {}
+    }
+  },
 
   convertTextToSpeech = (stringsTTS, index, length, callback) => {
     process.stdout.write('*tts-converting*' + (index++) + '*' + length + '*')
@@ -41,11 +53,13 @@ const
       return downloadImage(srcImages, dstImages, errorDownload, index, countFiles, callback, i + 1)
     }
 
-    const tmpPath = getTmpPath()
-    if (srcImages[i].image.substring(0, tmpPath.length) === tmpPath) {
+    const
+      tmpPath = getTmpPath(),
+      localImage = srcImages[i].image.startsWith('file://') ? fileURLToPath(srcImages[i].image) : srcImages[i].image
+    if (localImage.substring(0, tmpPath.length) === tmpPath) {
       return downloadImage(
         srcImages,
-        {...dstImages, [srcImages[i].image]: srcImages[i].image},
+        {...dstImages, [srcImages[i].image]: localImage},
         errorDownload,
         index,
         countFiles,
@@ -56,7 +70,7 @@ const
 
     const dstImage = path.join(tmpFolder, Date.now().toString(36))
 
-    downloadFile(srcImages[i].image, dstImage, () => {})
+    downloadFile(srcImages[i].image, dstImage, () => {}, authHeaders(srcImages[i].image))
       .then(() => downloadImage(
         srcImages,
         {...dstImages, [srcImages[i].image]: dstImage},
@@ -107,7 +121,7 @@ const
     }
 
     const dstAudio = path.join(tmpFolder, Date.now().toString(36))
-    downloadFile(baseUrl, dstAudio, () => {})
+    downloadFile(baseUrl, dstAudio, () => {}, authHeaders(baseUrl))
       .then(() => downloadAudio(
         srcAudios,
         {...dstAudios, [srcAudios[i].download]: dstAudio, [baseUrl]: dstAudio},
@@ -383,7 +397,7 @@ function main(jsonPath) {
               srcImagesMain = imagesMain.map((v) => srcLocalImageMain[v.image] !== undefined ? srcLocalImageMain[v.image] : Object.values(srcLocalImage)[0])
 
             if (errorDownloadImage.length) {
-              metadata.description += '\n\nDOWNLOAD IMAGE ERROR :\n' + errorDownloadImage.map((v) => v.title + ' : ' + stripToken(v.image)).join('\n')
+              metadata.description += '\n\nDOWNLOAD IMAGE ERROR :\n' + errorDownloadImage.map((v) => v.title + ' : ' + v.image).join('\n')
             }
 
             downloadAudios(
@@ -397,7 +411,7 @@ function main(jsonPath) {
                 }
 
                 if (errorDownloadAudio.length) {
-                  metadata.description += '\n\nDOWNLOAD AUDIO ERROR :\n' + errorDownloadAudio.map((v) => v.title + ' : ' + stripToken(stripSegment(v.download))).join('\n')
+                  metadata.description += '\n\nDOWNLOAD AUDIO ERROR :\n' + errorDownloadAudio.map((v) => v.title + ' : ' + stripSegment(v.download)).join('\n')
                 }
 
                 const

@@ -1,14 +1,18 @@
 // Run: node public/MainEvents/Helpers/Audiobookshelf.check.js  (needs `yarn` once for xml2js)
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
 import {
+  absDownloadCover,
   absGetItems,
   absGetLibraries,
   absItemToStorePayload,
   parseSegment,
-  stripSegment,
-  stripToken
+  stripSegment
 } from './Audiobookshelf.js'
+import {downloadFile} from './Request.js'
 
 const
   base = 'https://abs.example.com/',
@@ -25,24 +29,24 @@ const
     }
   }
 
-// multi-file: sorted by index, one entry per file, token only in query, trailing slash handled
-const p1 = absItemToStorePayload(multi, base, 'T K')
+// multi-file: sorted by index, one entry per file, trailing slash handled, no credential in any URL
+const cover = 'file:///tmp/abs-covers/li_1.jpg'
+const p1 = absItemToStorePayload(multi, base, cover)
 assert.equal(p1.audioList, true)
 assert.deepEqual(p1.data.map((d) => d.title), ['Chap 1', 'Chap 2'])
-assert.equal(p1.data[0].download, 'https://abs.example.com/api/items/li_1/file/a?token=T%20K')
+assert.equal(p1.data[0].download, 'https://abs.example.com/api/items/li_1/file/a')
+assert.equal(p1.data[0].image, cover)
 assert.equal(p1.store.description.trim(), 'Un conte')
 assert.ok(p1.data[0].updated_at < p1.data[1].updated_at)
 
 // m4b: one entry per chapter, same file url, segment in fragment
-const p2 = absItemToStorePayload(m4b, base, 'T')
+const p2 = absItemToStorePayload(m4b, base, cover)
 assert.deepEqual(p2.data.map((d) => d.title), ['Un', 'Deux'])
 assert.deepEqual(parseSegment(p2.data[1].download), {start: 60.5, end: 120})
 assert.equal(stripSegment(p2.data[0].download), stripSegment(p2.data[1].download))
 assert.equal(parseSegment(p1.data[0].download), null)
 
-// token never leaks into text written to the pack
-assert.equal(stripToken('https://x/api/items/i/cover?token=abc'), 'https://x/api/items/i/cover')
-assert.equal(stripToken('https://x/a?token=abc&w=1'), 'https://x/a?w=1')
+assert.ok(!/token/i.test(JSON.stringify([p1, p2])), 'no token anywhere in the payload')
 
 // client: Bearer header + response parsing against a fake ABS
 const server = http.createServer((req, res) => {
@@ -64,4 +68,43 @@ const url = 'http://127.0.0.1:' + server.address().port + '/'
 assert.deepEqual(await absGetLibraries(url, 'TOK'), [{id: 'l1', name: 'Livres'}])
 assert.deepEqual((await absGetItems(url, 'TOK', 'l1')).map((i) => i.id), ['a'])
 server.close()
+
+// downloads: Authorization header is sent to the server, but never forwarded to another origin on redirect
+const seen = {}
+const listen = (name, handler) => new Promise((resolve) => {
+  const s = http.createServer((req, res) => {
+    seen[name] = req.headers.authorization
+    handler(req, res)
+  })
+  s.listen(0, '127.0.0.1', () => resolve(s))
+})
+const other = await listen('other', (req, res) => res.end('FINAL'))
+const origin = await listen('origin', (req, res) => {
+  if (req.url === '/redirect') {
+    res.writeHead(302, {Location: 'http://127.0.0.1:' + other.address().port + '/file'})
+    return res.end()
+  }
+  res.end('DIRECT')
+})
+const originUrl = 'http://127.0.0.1:' + origin.address().port
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'abs-check-'))
+const bearer = {'Authorization': 'Bearer TOK'}
+
+await downloadFile(originUrl + '/file', path.join(dir, 'a'), () => {}, bearer)
+assert.equal(seen.origin, 'Bearer TOK')
+assert.equal(fs.readFileSync(path.join(dir, 'a'), 'utf8'), 'DIRECT')
+
+await downloadFile(originUrl + '/redirect', path.join(dir, 'b'), () => {}, bearer)
+assert.equal(seen.origin, 'Bearer TOK')
+assert.equal(seen.other, undefined, 'Authorization must not follow a cross-origin redirect')
+assert.equal(fs.readFileSync(path.join(dir, 'b'), 'utf8'), 'FINAL')
+
+// cover: downloaded with the header, returned as a local file:// URL
+const coverUrl = await absDownloadCover(originUrl, 'TOK', 'li_9', path.join(dir, 'li_9.jpg'))
+assert.equal(coverUrl, 'file://' + path.join(dir, 'li_9.jpg'))
+assert.equal(seen.origin, 'Bearer TOK')
+
+origin.close()
+other.close()
+fs.rmSync(dir, {recursive: true})
 console.log('Audiobookshelf checks OK')

@@ -5,12 +5,13 @@ import {getElectronAppPath} from '../Helpers/AppPaths.js'
 
 const __dirname = url.fileURLToPath(new URL('.', import.meta.url))
 
-function runProcess(mainWindow, jsFile, arrayParams, onSuccess, onProgress, onError, onFinished) {
+// env: extra environment variables for the process (use it for secrets: argv is visible in `ps`)
+function runProcess(mainWindow, jsFile, arrayParams, onSuccess, onProgress, onError, onFinished, env) {
   const
     taskProcess = utilityProcess.fork(
       path.join(__dirname, jsFile),
       ['[electron-apppath]' + getElectronAppPath(), ...arrayParams.map(v => '[electron]' + v)],
-      {stdio: 'pipe'}
+      {stdio: 'pipe', ...(env ? {env: {...process.env, ...env}} : {})}
     )
 
   taskProcess.stdout.on('data', (data) => {

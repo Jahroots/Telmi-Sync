@@ -7,6 +7,7 @@ import LocaleProvider from './Components/Locale/LocaleProvider.js'
 import TelmiOSProvider from './Components/TelmiOS/TelmiOSProvider.js'
 import TelmiSyncParamsProvider from './Components/TelmiSyncParams/TelmiSyncParamsProvider.js'
 import ErrorListener from './Components/ErrorListener/ErrorListener.js'
+import AbsPassphraseListener from './Modules/Stores/AbsPassphraseListener.js'
 
 import './App.scss'
 
@@ -22,6 +23,7 @@ function App() {
           </LocalStoriesProvider>
         </TelmiOSProvider>
         <ErrorListener/>
+        <AbsPassphraseListener/>
       </ModalProvider>
     </TelmiSyncParamsProvider>
   </LocaleProvider>

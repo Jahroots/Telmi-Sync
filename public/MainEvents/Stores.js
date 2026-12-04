@@ -1,12 +1,50 @@
 import {ipcMain} from 'electron'
 import * as fs from 'fs'
-import {getStoresPath, initTmpPath} from './Helpers/AppPaths.js'
+import {getStoresPath, getTmpPath, initTmpPath} from './Helpers/AppPaths.js'
 import {requestJsonOrXml} from './Helpers/Request.js'
 import runProcess from './Processes/RunProcess.js'
 import * as path from 'path'
-import {rmFile} from './Helpers/Files.js'
+import {createPathDirectories, rmFile} from './Helpers/Files.js'
 import {stripHtmlTags} from './Helpers/Strings.js'
-import {absGetItem, absItemToStorePayload} from './Helpers/Audiobookshelf.js'
+import {absCoverUrl, absDownloadCover, absGetItem, absItemToStorePayload} from './Helpers/Audiobookshelf.js'
+import {absVault, ensureAbsUnlocked, readAbsToken} from './Helpers/AbsVaultMain.js'
+
+// The API key lives in the vault only, never in stores.json
+const cleanAbs = (store) => {
+  if (!store.abs) {
+    return store
+  }
+  const {baseUrl, itemId} = store.abs
+  return {...store, abs: {baseUrl, itemId}}
+}
+
+// origins of the downloads of an audio list
+const audioListOrigins = (audioList, origins = new Set()) => {
+  audioList.audio.forEach((a) => {
+    if (Array.isArray(a.audio)) {
+      return audioListOrigins(a, origins)
+    }
+    [a.download, a.image].forEach((u) => {
+      try {
+        origins.add(new URL(u).origin)
+      } catch (ignored) {
+        // not a URL
+      }
+    })
+  })
+  return origins
+}
+
+// Saved Audiobookshelf keys for the servers of an audio list (sent to StoreBuild via env, not argv).
+// Only asks for the passphrase when the pack really uses a server with a saved key.
+const absTokensForAudioList = async (audioList) => {
+  const origins = [...audioListOrigins(audioList)].filter((o) => absVault.has(o))
+  origins.length && await ensureAbsUnlocked()
+  return origins.reduce((acc, o) => {
+    const token = absVault.get(o)
+    return token === null ? acc : {...acc, [o]: token}
+  }, {})
+}
 
 const checkStore = (store) => {
   return typeof store === 'object' && store !== null &&
@@ -38,8 +76,22 @@ function mainEventStores(mainWindow) {
 
       const jsonStores = JSON.parse(fs.readFileSync(storesPath).toString('utf8'))
 
+      // migration: move API keys saved in clear by earlier versions into the vault.
+      // The file is cleaned only once they are saved (passphrase dialog cancelled => retried next time).
+      const legacyStores = jsonStores.stores.filter((s) => s.abs && s.abs.token !== undefined)
+      if (legacyStores.length) {
+        try {
+          await ensureAbsUnlocked()
+          legacyStores.forEach((s) => absVault.save(s.abs.baseUrl, s.abs.token))
+          jsonStores.stores = jsonStores.stores.map(cleanAbs)
+          fs.writeFileSync(storesPath, JSON.stringify({stores: jsonStores.stores}))
+        } catch (e) {
+          console.log(e.toString())
+        }
+      }
+
       if (!defaultStores.filter((store) => jsonStores.stores.find((s) => store.url === s.url) === undefined).length) {
-        return mainWindow.webContents.send('stores-data', jsonStores.stores)
+        return mainWindow.webContents.send('stores-data', jsonStores.stores.map(cleanAbs))
       }
 
       const newStores = [
@@ -50,13 +102,14 @@ function mainEventStores(mainWindow) {
         }))
       ]
       fs.writeFileSync(storesPath, JSON.stringify({stores: newStores}))
-      mainWindow.webContents.send('stores-data', newStores)
+      mainWindow.webContents.send('stores-data', newStores.map(cleanAbs))
     }
   )
 
   ipcMain.on(
     'store-add',
-    async (event, store) => {
+    async (event, rawStore) => {
+      const store = typeof rawStore === 'object' && rawStore !== null ? cleanAbs(rawStore) : rawStore
       if (checkStore(store)) {
         const
           storesPath = getStoresPath('stores.json'),
@@ -90,7 +143,7 @@ function mainEventStores(mainWindow) {
               stores: JSON
                 .parse(fs.readFileSync(storesPath).toString('utf8'))
                 .stores
-                .map((s) => s.url !== store.url ? s : store)
+                .map((s) => s.url !== store.url ? s : cleanAbs(store))
             })
           )
         }
@@ -143,8 +196,27 @@ function mainEventStores(mainWindow) {
     async (event, store) => {
       if (checkStore(store) && store.abs) {
         // Audiobookshelf library item, exposed like an RSS feed
-        absGetItem(store.abs.baseUrl, store.abs.token, store.abs.itemId)
-          .then((item) => mainWindow.webContents.send('store-remote-data', absItemToStorePayload(item, store.abs.baseUrl, store.abs.token)))
+        let token = null, problem = 'abs-token-missing'
+        try {
+          token = await readAbsToken(store.abs.baseUrl)
+        } catch (e) {
+          problem = e.message === 'abs-vault-locked' ? e.message : problem // locked: the passphrase dialog was cancelled
+        }
+        if (token === null) {
+          return mainWindow.webContents.send('error-warning', {title: 'abs-warning-title', message: problem})
+        }
+        absGetItem(store.abs.baseUrl, token, store.abs.itemId)
+          .then(async (item) => {
+            const coversPath = getTmpPath('abs-covers')
+            createPathDirectories(coversPath)
+            const cover = await absDownloadCover(
+              store.abs.baseUrl,
+              token,
+              item.id,
+              path.join(coversPath, item.id.replace(/[^A-Za-z0-9_-]/g, '') + '.jpg')
+            ).catch(() => absCoverUrl(store.abs.baseUrl, item.id)) // build still works (header auth), only the preview is missing
+            mainWindow.webContents.send('store-remote-data', absItemToStorePayload(item, store.abs.baseUrl, cover))
+          })
           .catch((e) => console.log(e.toString()))
       } else if (checkStore(store)) {
         requestJsonOrXml(store.url, {})
@@ -299,6 +371,15 @@ function mainEventStores(mainWindow) {
     mainWindow.webContents.send('store-build-task', audioList.title, 'initialize', 0, 1)
     mainWindow.webContents.send('store-build-waiting', [])
 
+    let absTokens
+    try {
+      absTokens = await absTokensForAudioList(audioList)
+    } catch (e) {
+      // passphrase dialog cancelled: the downloads would fail with 401
+      mainWindow.webContents.send('error-warning', {title: 'abs-warning-title', message: 'abs-vault-locked'})
+      return mainWindow.webContents.send('store-build-task', '', '', 0, 0)
+    }
+
     const pathJson = path.join(initTmpPath('store'), 'store-builder.json')
 
     rmFile(pathJson)
@@ -318,9 +399,11 @@ function mainEventStores(mainWindow) {
       },
       () => {
         buildTaskRunning = null
+        rmFile(pathJson)
         mainWindow.webContents.send('store-build-task', '', '', 0, 0)
         ipcMain.emit('local-stories-get')
-      }
+      },
+      {ABS_TOKENS: JSON.stringify(absTokens)}
     )
   })
 

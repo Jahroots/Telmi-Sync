@@ -15,7 +15,8 @@ const
 
   htmlTag = '<!DOCTYPE html>',
 
-  downloadRangeFile = (fileUrl, filePath, resolve, reject, onProgress, bytesStart) => {
+  // extraHeaders (e.g. Authorization) are never forwarded to another origin on redirect
+  downloadRangeFile = (fileUrl, filePath, resolve, reject, onProgress, bytesStart, extraHeaders = {}) => {
     try {
       const
         isHttps = fileUrl.substring(0, 6) === 'https:',
@@ -27,7 +28,7 @@ const
             method: 'GET',
             rejectUnauthorized: false,
             headers: Object.assign(
-              {...defaultHeader},
+              {...defaultHeader, ...extraHeaders},
               bytesStart > 0 ? {'Range': 'bytes=' + bytesStart + '-' + (bytesStart + 268435455)} : null
             )
           },
@@ -43,12 +44,14 @@ const
             if (res.statusCode >= 300 && res.statusCode < 400) {
               if (typeof res.headers['location'] === 'string' && res.headers['location'] !== fileUrl) {
                 file.close()
+                const redirectUrl = res.headers['location'].startsWith('/') ?
+                  new URL(fileUrl).origin + res.headers['location'] :
+                  res.headers['location']
                 return downloadFile(
-                  res.headers['location'].startsWith('/') ?
-                    new URL(fileUrl).origin + res.headers['location'] :
-                    res.headers['location'],
+                  redirectUrl,
                   filePath,
-                  onProgress
+                  onProgress,
+                  new URL(redirectUrl).origin === new URL(fileUrl).origin ? extraHeaders : {}
                 )
                   .then((filePath) => resolve(filePath))
                   .catch((e) => reject(e))
@@ -77,7 +80,7 @@ const
                 if (bytesLengthDownloaded >= bytesLength) {
                   return resolve(filePath)
                 }
-                downloadRangeFile(fileUrl, filePath, resolve, reject, onProgress, bytesLengthDownloaded)
+                downloadRangeFile(fileUrl, filePath, resolve, reject, onProgress, bytesLengthDownloaded, extraHeaders)
               }
 
               if (bytesLengthDownloaded > 64000) {
@@ -115,12 +118,12 @@ const
     }
   },
 
-  downloadFile = (fileUrl, filePath, onProgress) => {
+  downloadFile = (fileUrl, filePath, onProgress, extraHeaders = {}) => {
     return new Promise((resolve, reject) => {
       if (fs.existsSync(filePath)) {
         fs.rmSync(filePath)
       }
-      downloadRangeFile(fileUrl, filePath, resolve, reject, onProgress, 0)
+      downloadRangeFile(fileUrl, filePath, resolve, reject, onProgress, 0, extraHeaders)
     })
   },
 

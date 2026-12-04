@@ -1,4 +1,4 @@
-import {useCallback, useMemo, useRef, useState} from 'react'
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {useLocale} from '../../../Components/Locale/LocaleHooks.js'
 import {useElectronListener} from '../../../Components/Electron/Hooks/UseElectronEvent.js'
 import ModalLayoutPadded from '../../../Components/Modal/ModalLayoutPadded.js'
@@ -7,55 +7,82 @@ import ModalContent from '../../../Components/Modal/ModalContent.js'
 import ButtonsContainer from '../../../Components/Buttons/ButtonsContainer.js'
 import ButtonIconTextCheck from '../../../Components/Buttons/IconsTexts/ButtonIconTextCheck.js'
 import ButtonIconTextCloud from '../../../Components/Buttons/IconsTexts/ButtonIconTextCloud.js'
+import ButtonIconTextGeneric from '../../../Components/Buttons/IconsTexts/ButtonIconTextGeneric.js'
 import InputText from '../../../Components/Form/Input/InputText.js'
 import InputSelect from '../../../Components/Form/Input/InputSelect.js'
 import Form from '../../../Components/Form/Form.js'
 
 import styles from './StoreAdd.module.scss'
 
+// Only the server URL is remembered here. The API key lives in the main process vault (encrypted),
+// it is typed once and never comes back to this window.
 const
   {ipcRenderer} = window.require('electron'),
-  storageKey = 'telmi-sync-abs',
+  storageKey = 'telmi-sync-abs-url',
   normalizeUrl = (url) => (/^https?:\/\//i.test(url.trim()) ? url.trim() : 'http://' + url.trim()).replace(/\/+$/, '')
+
+// Earlier versions kept URL + API key in clear under 'telmi-sync-abs': keep the URL, drop the key.
+try {
+  const legacy = window.localStorage.getItem('telmi-sync-abs')
+  if (legacy !== null) {
+    window.localStorage.removeItem('telmi-sync-abs')
+    const {baseUrl} = JSON.parse(legacy)
+    baseUrl && !window.localStorage.getItem(storageKey) && window.localStorage.setItem(storageKey, baseUrl)
+  }
+} catch (ignored) {
+  // unreadable legacy value: already removed
+}
 
 function ModalStoreAbsAdd({onValidate, onClose}) {
   const
     {getLocale} = useLocale(),
-    saved = useMemo(() => JSON.parse(window.localStorage.getItem(storageKey) || '{}'), []),
+    savedUrl = useMemo(() => window.localStorage.getItem(storageKey) || '', []),
     urlRef = useRef(),
     tokenRef = useRef(),
     connRef = useRef(null),
+    [status, setStatus] = useState({hasToken: false, mode: 'keychain'}),
     [libraries, setLibraries] = useState([]),
     [items, setItems] = useState([]),
     [filter, setFilter] = useState(''),
     [selected, setSelected] = useState([]),
     [error, setError] = useState(null),
 
+    askStatus = useCallback(
+      () => ipcRenderer.send('abs-status-get', urlRef.current && urlRef.current.value.trim() !== '' ? normalizeUrl(urlRef.current.value) : ''),
+      []
+    ),
     loadItems = useCallback(
       (libraryId) => {
         setItems([])
         setSelected([])
-        ipcRenderer.send('abs-items-get', {...connRef.current, libraryId})
+        ipcRenderer.send('abs-items-get', {baseUrl: connRef.current.baseUrl, libraryId})
       },
       []
+    ),
+    showError = useCallback(
+      (e) => setError(e.startsWith('abs-') ? getLocale(e) : e),
+      [getLocale]
     )
 
+  useEffect(askStatus, [askStatus])
+
+  useElectronListener('abs-status-data', (s) => setStatus(s), [])
   useElectronListener(
     'abs-libraries-data',
     ({data, error}) => {
       if (error) {
-        return setError(error)
+        return showError(error)
       }
       setError(null)
       setLibraries(data)
       data.length && loadItems(data[0].id)
     },
-    [loadItems]
+    [loadItems, showError]
   )
   useElectronListener(
     'abs-items-data',
-    ({data, error}) => error ? setError(error) : setItems(data),
-    []
+    ({data, error}) => error ? showError(error) : setItems(data),
+    [showError]
   )
 
   const
@@ -71,29 +98,40 @@ function ModalStoreAbsAdd({onValidate, onClose}) {
                      id="abs-url"
                      className={styles.inputMaxWidth}
                      required={true}
-                     defaultValue={saved.baseUrl || ''}
+                     defaultValue={savedUrl}
+                     onBlur={askStatus}
                      ref={urlRef}/>
           <InputText label={getLocale('abs-token')}
                      id="abs-token"
                      type="password"
+                     autoComplete="off"
                      className={styles.inputMaxWidth}
-                     required={true}
-                     defaultValue={saved.token || ''}
+                     required={false}
+                     placeholder={status.hasToken ? getLocale('abs-token-saved') : ''}
                      ref={tokenRef}/>
+          {status.mode === 'passphrase' && <p>{getLocale('abs-vault-passphrase')}</p>}
           <ButtonsContainer>
             <ButtonIconTextCloud text={getLocale('abs-connect')}
                                  rounded={true}
                                  onClick={() => validation(
                                    [urlRef, tokenRef],
                                    ([url, token]) => {
-                                     connRef.current = {baseUrl: normalizeUrl(url), token: token.trim()}
-                                     window.localStorage.setItem(storageKey, JSON.stringify(connRef.current))
+                                     connRef.current = {baseUrl: normalizeUrl(url)}
+                                     window.localStorage.setItem(storageKey, connRef.current.baseUrl)
                                      setError(null)
                                      setLibraries([])
                                      setItems([])
-                                     ipcRenderer.send('abs-libraries-get', connRef.current)
+                                     ipcRenderer.send('abs-connect', {...connRef.current, token: token.trim()})
+                                     tokenRef.current.value = ''
                                    }
                                  )}/>
+            {
+              status.hasToken &&
+              <ButtonIconTextGeneric text={getLocale('abs-token-forget')}
+                                     icon={''}
+                                     rounded={true}
+                                     onClick={() => ipcRenderer.send('abs-forget', normalizeUrl(urlRef.current.value))}/>
+            }
           </ButtonsContainer>
           {error !== null && <p>{error}</p>}
           {
@@ -129,12 +167,12 @@ function ModalStoreAbsAdd({onValidate, onClose}) {
             <ButtonIconTextCheck text={getLocale('abs-add-selected', selected.length)}
                                  rounded={true}
                                  onClick={() => {
-                                   const {baseUrl, token} = connRef.current
+                                   const {baseUrl} = connRef.current
                                    items.filter((i) => selected.includes(i.id)).forEach((i) => onValidate({
                                      name: i.title,
                                      url: 'abs://' + baseUrl.replace(/^https?:\/\//i, '') + '/' + i.id,
                                      deletable: true,
-                                     abs: {baseUrl, token, itemId: i.id}
+                                     abs: {baseUrl, itemId: i.id}
                                    }))
                                    onClose()
                                  }}/>
