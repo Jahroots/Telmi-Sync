@@ -83,13 +83,15 @@ const
           store.isSortedByName = !storeData.audioList
         }
         if (store.isSortedAsc === undefined) {
-          store.isSortedAsc = !storeData.audioList
+          // podcasts: newest first; Audiobookshelf books: listening order (oldest = first chapter)
+          store.isSortedAsc = !storeData.audioList || store.abs !== undefined
         }
 
         const
           now = Date.now(),
           lStories = localStories.reduce((acc, s) => ({...acc, [s.uuid]: s.version}), {}),
-          storiesSorted = store.isSortedByName ? sortByName(storeData.data, store.isSortedAsc) : sortByUpdatedAt(storeData.data, store.isSortedAsc)
+          // sort a copy: Array.sort works in place and would reorder storeData.data (the source order)
+          storiesSorted = store.isSortedByName ? sortByName([...storeData.data], store.isSortedAsc) : sortByUpdatedAt([...storeData.data], store.isSortedAsc)
 
         setSortedByName(store.isSortedByName)
         setSortedAsc(store.isSortedAsc)
