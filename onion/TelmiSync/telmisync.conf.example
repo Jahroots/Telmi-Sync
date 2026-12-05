@@ -1,0 +1,14 @@
+# Copy this file to telmisync.conf (same folder) and fill it in.
+
+# Gateway on the home network, tried first (plain HTTP). Leave empty to skip.
+LAN_URL="http://192.168.1.10:8080"
+
+# Public address of the gateway (HTTPS, through the Cloudflare tunnel). Leave empty to skip.
+PUBLIC_URL="https://telmi.example.com"
+
+# GATEWAY_TOKEN of the gateway.
+TOKEN=""
+
+# Only if the public address is protected by Cloudflare Access: service token.
+CF_ACCESS_CLIENT_ID=""
+CF_ACCESS_CLIENT_SECRET=""

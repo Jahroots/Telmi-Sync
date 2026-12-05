@@ -1,0 +1,6 @@
+{
+"label":"Telmi Sync",
+"icon":"../../Icons/Default/app/otaupdate.png",
+"launch":"launch.sh",
+"description":"Download stories from your Telmi gateway"
+}
