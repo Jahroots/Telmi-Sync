@@ -18,8 +18,9 @@ const listen = (handler) => new Promise((resolve) => {
 const fakeAbs = () => {
   const state = {
     requests: [],
+    filters: [],
     items: [
-      {id: 'li_1', updatedAt: 100, media: {numAudioFiles: 2, tags: ['Telmi'], metadata: {title: 'Book One'}}},
+      {id: 'li_1', updatedAt: 100, media: {numAudioFiles: 2, tags: ['telmi'], metadata: {title: 'Book One'}}},
       {id: 'li_2', updatedAt: 5, media: {numAudioFiles: 1, tags: ['other'], metadata: {title: 'Not tagged'}}},
       {id: 'li_3', updatedAt: 7, media: {numAudioFiles: 0, tags: ['telmi'], metadata: {title: 'No audio'}}}
     ]
@@ -39,7 +40,12 @@ const fakeAbs = () => {
       return json(res, {libraries: [{id: 'lib1', name: 'Books', mediaType: 'book'}, {id: 'pod', name: 'Podcasts', mediaType: 'podcast'}]})
     }
     if (url.pathname === '/api/libraries/lib1/items') {
-      return json(res, {results: state.items})
+      // like ABS: filter=tags.<base64> keeps the books with that exact tag; the minified list has no tags field
+      const filter = url.searchParams.get('filter') || ''
+      const wanted = filter.startsWith('tags.') ? Buffer.from(filter.slice(5), 'base64').toString('utf8') : null
+      state.filters.push(filter)
+      const strip = (i) => ({...i, media: {numAudioFiles: i.media.numAudioFiles, metadata: i.media.metadata}})
+      return json(res, {results: state.items.filter((i) => wanted === null || i.media.tags.includes(wanted)).map(strip)})
     }
     if (url.pathname === '/api/items/li_1') {
       return json(res, {
@@ -120,6 +126,18 @@ test('builds only the tagged books that have audio, with a stable uuid', async (
     assert.equal(audioList.category, 'Author')
     assert.deepEqual(audioList.audio.map((a) => a.title), ['01', 'Part 2']) // ABS file order
     assert.ok(audioList.audio.every((a) => !a.download.includes(ABS_KEY)))
+  } finally {
+    t.close()
+  }
+})
+
+test('asks Audiobookshelf to filter by tag (base64 filter, exact match)', async () => {
+  const t = await setup()
+  try {
+    await t.gateway.syncOnce()
+    // "telmi" encoded as in the URL that works against a real ABS: tags.dGVsbWk=
+    assert.deepEqual(t.abs.state.filters, ['tags.dGVsbWk='])
+    assert.ok(t.abs.state.requests.some((r) => r.url.endsWith('&filter=tags.dGVsbWk%3D')))
   } finally {
     t.close()
   }

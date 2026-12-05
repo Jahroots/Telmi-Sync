@@ -22,7 +22,7 @@ La clé API ABS ne quitte jamais le Pi : la Miyoo ne connaît que le jeton de la
 | `ABS_URL` | oui | URL d'ABS vue depuis le conteneur, par exemple `http://audiobookshelf:80` |
 | `ABS_API_KEY` | oui | Clé API ABS (Paramètres > Clés API), idéalement d'un utilisateur non administrateur qui a accès à la bibliothèque |
 | `GATEWAY_TOKEN` | oui | Jeton que la Miyoo présente ; à générer avec `openssl rand -hex 32` |
-| `TELMI_TAG` | non (`telmi`) | Tag ABS qui déclenche la génération |
+| `TELMI_TAG` | non (`telmi`) | Tag ABS qui déclenche la génération. Le filtre est celui d'ABS (`filter=tags.<base64>`) : la correspondance est exacte, majuscules comprises |
 | `SYNC_INTERVAL_MINUTES` | non (`15`) | Fréquence de passage |
 | `PORT` | non (`8080`) | Port HTTP |
 

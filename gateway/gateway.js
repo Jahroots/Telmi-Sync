@@ -30,21 +30,20 @@ const
       return e.isDirectory() ? listFiles(p, base) : [{rel: path.relative(base, p).split(path.sep).join('/'), path: p, size: fs.statSync(p).size}]
     }),
 
-  // Books of every book library that carry the tag (case ignored) and have audio files.
-  // ponytail: reads the whole library on each pass; use ABS's tags filter if libraries get very large.
+  // Books of every book library that carry the tag and have audio files. Audiobookshelf does the filtering:
+  // filter=tags.<base64 of the tag> (the minified list does not carry the tags). The match is exact, case included.
   absTaggedItems = async (absUrl, absKey, tag) => {
     const
       auth = {'Authorization': 'Bearer ' + absKey},
-      wanted = tag.toLowerCase(),
+      filter = encodeURIComponent('tags.' + Buffer.from(tag, 'utf8').toString('base64')),
       items = []
     for (const library of await absGetLibraries(absUrl, absKey)) {
       const res = await requestJson(
-        stripSlash(absUrl) + '/api/libraries/' + encodeURIComponent(library.id) + '/items?limit=0&minified=1',
+        stripSlash(absUrl) + '/api/libraries/' + encodeURIComponent(library.id) + '/items?limit=0&minified=1&filter=' + filter,
         auth
       )
       for (const i of res.results) {
-        const tags = (i.media && i.media.tags) || []
-        if (i.media.numAudioFiles > 0 && tags.some((t) => String(t).toLowerCase() === wanted)) {
+        if (i.media.numAudioFiles > 0) {
           items.push({id: i.id, updatedAt: i.updatedAt || 0})
         }
       }
