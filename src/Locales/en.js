@@ -312,6 +312,8 @@ const en = {
   'task-queue-eject-confirm': 'Stories are being sent to the Miyoo. Ejecting the card will interrupt them. Eject anyway?',
   'build-queue-preparing': 'Preparing the pack (reading the book and its cover)...',
   'task-queue-quit-confirm': 'Tasks (pack creation, sending to the Miyoo) are running or waiting. Quitting will abandon them. Quit anyway?',
+  'abs-send-to-miyoo': 'Send to the Miyoo when the pack is ready',
+  'abs-send-to-miyoo-none': '(no Miyoo detected)',
   'abs-build-selected': 'Create {0} pack(s) (queue)',
   'abs-url': 'Audiobookshelf server URL',
   'abs-token': 'API key / token',

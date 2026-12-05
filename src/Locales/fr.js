@@ -312,6 +312,8 @@ const fr = {
   'task-queue-eject-confirm': 'Des histoires sont en cours d\'envoi vers la Miyoo. Éjecter la carte les interrompra. Éjecter quand même ?',
   'build-queue-preparing': 'Préparation du pack (lecture du livre et de la couverture)...',
   'task-queue-quit-confirm': 'Des tâches (création de packs, envoi vers la Miyoo) sont en cours ou en attente. Quitter les abandonnera. Quitter quand même ?',
+  'abs-send-to-miyoo': 'Envoyer vers la Miyoo quand le pack est prêt',
+  'abs-send-to-miyoo-none': '(aucune Miyoo détectée)',
   'abs-build-selected': 'Créer {0} pack(s) (file)',
   'abs-url': 'URL du serveur Audiobookshelf',
   'abs-token': 'Clé API / token',

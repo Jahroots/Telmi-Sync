@@ -35,7 +35,8 @@ try {
   // unreadable legacy value: already removed
 }
 
-function ModalStoreAbsAdd({onValidate, onClose}) {
+// telmiOS: the detected Miyoo (or null), given by the opener: a dialog cannot read the TelmiOS provider
+function ModalStoreAbsAdd({telmiOS, onValidate, onClose}) {
   const
     {getLocale} = useLocale(),
     {enqueueAbs} = useTaskQueue(),
@@ -48,6 +49,7 @@ function ModalStoreAbsAdd({onValidate, onClose}) {
     [items, setItems] = useState([]),
     [filter, setFilter] = useState(''),
     [selected, setSelected] = useState([]),
+    [sendToMiyoo, setSendToMiyoo] = useState(false),
     [error, setError] = useState(null),
 
     askStatus = useCallback(
@@ -155,6 +157,13 @@ function ModalStoreAbsAdd({onValidate, onClose}) {
                          className={styles.inputMaxWidth}
                          value={filter}
                          onChange={(e) => setFilter(e.target.value)}/>
+              <label className={styles.absItem}>
+                <input type="checkbox"
+                       disabled={!telmiOS}
+                       checked={sendToMiyoo && !!telmiOS}
+                       onChange={() => setSendToMiyoo((v) => !v)}/>
+                {' '}{getLocale('abs-send-to-miyoo')}{!telmiOS && ' ' + getLocale('abs-send-to-miyoo-none')}
+              </label>
               <div className={styles.absList}>{
                 itemsShown.map((i) => <label key={i.id} className={styles.absItem}>
                   <input type="checkbox"
@@ -172,7 +181,7 @@ function ModalStoreAbsAdd({onValidate, onClose}) {
             <ButtonIconTextDownload text={getLocale('abs-build-selected', selected.length)}
                                     rounded={true}
                                     onClick={() => {
-                                      enqueueAbs(connRef.current.baseUrl, selected)
+                                      enqueueAbs(connRef.current.baseUrl, selected, sendToMiyoo && telmiOS ? telmiOS : null)
                                       onClose()
                                     }}/>
           }

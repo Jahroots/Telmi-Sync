@@ -6,6 +6,8 @@ import TaskQueuePanel from './TaskQueuePanel.js'
 const
   {ipcRenderer} = window.require('electron'),
   emptyQueue = {running: null, waiting: [], finished: []},
+  // only what the main process needs to find the card: the full object carries the story lists
+  trimDevice = (device) => device ? {drive: device.drive, telmiOS: device.telmiOS} : null,
   isQueueActive = (queue) => queue.running !== null || queue.waiting.length > 0
 
 // Two queues run in the main process, each one task at a time: pack builds ('build') and story transfers to
@@ -32,13 +34,14 @@ function TaskQueueProvider({children}) {
           setPreparing(true)
           setPanelOpen(true)
         },
-        enqueueAbs: (baseUrl, itemIds) => {
-          ipcRenderer.send('abs-build-enqueue', {baseUrl, itemIds})
+        // transferTo (optional): the detected Miyoo, to send each pack to once it is built
+        enqueueAbs: (baseUrl, itemIds, transferTo) => {
+          ipcRenderer.send('abs-build-enqueue', {baseUrl, itemIds, transferTo: trimDevice(transferTo)})
           setPreparing(true)
           setPanelOpen(true)
         },
         enqueueTransfer: (device, stories) => {
-          ipcRenderer.send('stories-transfer-enqueue', device, stories)
+          ipcRenderer.send('stories-transfer-enqueue', trimDevice(device), stories)
           setPanelOpen(true)
         },
         cancel: (kind, id) => ipcRenderer.send(kind === 'build' ? 'store-build-cancel' : 'stories-transfer-cancel', id),

@@ -359,7 +359,7 @@ function main(jsonPath, stagingName) {
       audioList = JSON.parse(fs.readFileSync(jsonPath).toString('utf-8')),
       metadata = {
         title: audioList.title,
-        uuid: 'fffffd-' + Date.now().toString(16),
+        uuid: audioList.uuid || ('fffffd-' + Date.now().toString(16)),
         image: 'cover.png',
         category: audioList.category,
         description: audioList.description,

@@ -2,7 +2,7 @@ import {ipcMain} from 'electron'
 import * as fs from 'fs'
 import * as path from 'path'
 import {getStoriesPath, initTmpPath} from './Helpers/AppPaths.js'
-import {BUILDING_PREFIX, removeBuildingDirs} from './Helpers/Stories.js'
+import {BUILDING_PREFIX, generateDirNameStory, removeBuildingDirs} from './Helpers/Stories.js'
 import {rmDirectory, rmFile} from './Helpers/Files.js'
 import {absVault, ensureAbsUnlocked, readAbsToken} from './Helpers/AbsVaultMain.js'
 import {absPayloadToAudioList} from './Helpers/Audiobookshelf.js'
@@ -38,7 +38,8 @@ const absTokensForAudioList = async (audioList) => {
   }, {})
 }
 
-function mainEventStoreBuildQueue(mainWindow) {
+// transfers: the story transfer queue ({enqueue(device, stories)}), used when a book asked to be sent when ready
+function mainEventStoreBuildQueue(mainWindow, transfers) {
   removeBuildingDirs(getStoriesPath()) // leftovers of a build interrupted by a crash or a quit
 
   const
@@ -67,6 +68,10 @@ function mainEventStoreBuildQueue(mainWindow) {
           rmFile(pathJson)
           succeeded || rmDirectory(getStoriesPath(stagingName)) // cancelled or failed: no half-built pack left
           succeeded && ipcMain.emit('local-stories-get')
+          // built for the Miyoo: queue the transfer of the finished pack (only if it really is there)
+          if (succeeded && job.thenTransfer && fs.existsSync(job.thenTransfer.story.path)) {
+            transfers.enqueue(job.thenTransfer.device, [job.thenTransfer.story])
+          }
           done({status: succeeded ? 'done' : 'error', message: error})
         },
         {ABS_TOKENS: JSON.stringify(job.tokens)}
@@ -98,7 +103,8 @@ function mainEventStoreBuildQueue(mainWindow) {
   })
 
   // several Audiobookshelf books at once, default metadata, Audiobookshelf chapter order
-  ipcMain.on('abs-build-enqueue', async (event, {baseUrl, itemIds}) => {
+  // transferTo (optional): the Miyoo to send each pack to once it is built
+  ipcMain.on('abs-build-enqueue', async (event, {baseUrl, itemIds, transferTo}) => {
     let token = null
     try {
       token = await readAbsToken(baseUrl)
@@ -112,10 +118,24 @@ function mainEventStoreBuildQueue(mainWindow) {
     }
 
     const origin = new URL(baseUrl).origin
-    for (const itemId of itemIds) {
+    for (const [index, itemId] of itemIds.entries()) {
       try {
         const audioList = absPayloadToAudioList(await loadAbsBookPayload(baseUrl, token, itemId))
-        queue.enqueue({key: 'abs://' + origin + '/' + itemId, title: audioList.title, audioList, tokens: {[origin]: token}})
+        // choosing the uuid here gives the name of the final folder, which the transfer needs
+        audioList.uuid = 'fffffd-' + Date.now().toString(16) + index.toString(16)
+        queue.enqueue({
+          key: 'abs://' + origin + '/' + itemId,
+          title: audioList.title,
+          audioList,
+          tokens: {[origin]: token},
+          thenTransfer: transferTo ? {
+            device: transferTo,
+            story: {
+              title: audioList.title,
+              path: getStoriesPath(generateDirNameStory(audioList.title, audioList.uuid, audioList.age, audioList.category))
+            }
+          } : undefined
+        })
       } catch (e) {
         mainWindow.webContents.send('error-warning', {title: 'abs-warning-title', message: e.message})
       }
