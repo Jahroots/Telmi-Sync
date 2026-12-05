@@ -65,12 +65,11 @@ tls=""
 case "$base" in
 https://*)
     [ -f "$cacert" ] || fail "cacert.pem missing in $appdir (see README)"
-    # Certificates cannot be checked with the clock at 1970.
-    if [ "$(date +%Y)" -lt 2025 ]; then
-        say "Setting the clock (needed for HTTPS)..."
-        ntpdate -u pool.ntp.org > /dev/null 2>&1 || ntpdate pool.ntp.org > /dev/null 2>&1
-        [ "$(date +%Y)" -ge 2025 ] || fail "cannot set the clock: HTTPS certificates cannot be checked"
-    fi
+    # Certificates cannot be checked with a wrong clock, and the Miyoo's is rarely right (1970, or the day it
+    # was last switched off): always set it, as Onion does (ntpdate -t 3 -u time.google.com).
+    say "Setting the clock (needed for HTTPS)..."
+    ntpdate -t 3 -u time.google.com > /dev/null 2>&1 || ntpdate -t 3 -u pool.ntp.org > /dev/null 2>&1 ||
+        say "Cannot set the clock: HTTPS may fail with 'certificate is not yet valid'"
     tls="--cacert $cacert"
     ;;
 esac
