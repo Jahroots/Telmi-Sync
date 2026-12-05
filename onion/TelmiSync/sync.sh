@@ -50,6 +50,10 @@ umask 077
 
 ip route get 1 > /dev/null 2>&1 || fail "no network: turn Wi-Fi on in Settings"
 
+# With "power save on" the Wi-Fi chip sleeps between packets: latency jumps to hundreds of ms and a TLS
+# handshake can time out. Turn it off (a runtime setting, Onion does the same when it starts the Wi-Fi).
+iw dev wlan0 set power_save off > /dev/null 2>&1
+
 # Home network first (short timeout), then the public address.
 if [ -n "$LAN_URL" ] && curl -fsS -m 4 -o /dev/null "$LAN_URL/health" 2> /dev/null; then
     base=$LAN_URL
@@ -76,7 +80,8 @@ esac
 
 http() {
     # shellcheck disable=SC2086
-    curl -fsS --connect-timeout 10 -H "@$tmp/headers" $tls "$@" < /dev/null
+    # The Miyoo's Wi-Fi is slow and spiky: wait longer and retry timeouts and 5xx (not a 401).
+    curl -fsS --connect-timeout 20 --retry 3 --retry-delay 2 -H "@$tmp/headers" $tls "$@" < /dev/null
 }
 
 http -o /dev/null "$base/health" || fail "gateway not reachable: $base"
