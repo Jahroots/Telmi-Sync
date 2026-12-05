@@ -4,35 +4,52 @@ import * as path from 'path'
 import { getProcessParams } from '../Helpers/ProcessParams.js'
 import { createPathDirectories, isDirectory, rmDirectory } from '../../Helpers/Files.js'
 
-function main (dstStoriesPath, srcStoryPath) {
+// The story is copied into a staging folder (stagingName) next to its final place, and renamed once complete:
+// the Miyoo never holds a half-copied story (readStories deletes those), and a transfer that fails or is
+// cancelled leaves the previously transferred version untouched.
+function main (dstStoriesPath, srcStoryPath, stagingName) {
   process.stdout.write('*initialize*0*1*')
 
-  const dstStoryPath = path.join(dstStoriesPath, path.basename(srcStoryPath))
-
   if (!fs.existsSync(srcStoryPath)) {
-    process.stderr.write('story-not-found')
+    return process.stderr.write('story-not-found')
   }
 
-  rmDirectory(dstStoryPath)
-  createPathDirectories(path.join(dstStoryPath, 'images'))
-  createPathDirectories(path.join(dstStoryPath, 'audios'))
+  const
+    dstStoryPath = path.join(dstStoriesPath, path.basename(srcStoryPath)),
+    workPath = stagingName ? path.join(dstStoriesPath, stagingName) : dstStoryPath
 
-  const files = fs.readdirSync(srcStoryPath, {encoding: 'utf8', recursive: true})
+  try {
+    rmDirectory(workPath)
+    createPathDirectories(path.join(workPath, 'images'))
+    createPathDirectories(path.join(workPath, 'audios'))
 
-  let i = 0
-  for (const file of files) {
-    process.stdout.write('*transferring-files*' + (i++) + '*' + files.length + '*')
+    const files = fs.readdirSync(srcStoryPath, {encoding: 'utf8', recursive: true})
 
-    const
-      srcFile = path.join(srcStoryPath, file),
-      dstFile = path.join(dstStoryPath, file)
+    let i = 0
+    for (const file of files) {
+      process.stdout.write('*transferring-files*' + (i++) + '*' + files.length + '*')
 
-    if (isDirectory(srcFile)) {
-      continue
+      const
+        srcFile = path.join(srcStoryPath, file),
+        dstFile = path.join(workPath, file)
+
+      if (isDirectory(srcFile)) {
+        createPathDirectories(dstFile)
+        continue
+      }
+
+      fs.copyFileSync(srcFile, dstFile)
     }
 
-    fs.copyFileSync(srcFile, dstFile)
+    if (workPath !== dstStoryPath) {
+      rmDirectory(dstStoryPath)
+      fs.renameSync(workPath, dstStoryPath)
+    }
+  } catch (e) {
+    workPath !== dstStoryPath && rmDirectory(workPath)
+    return process.stderr.write(e.toString())
   }
+
   process.stdout.write('success')
 }
 
@@ -41,6 +58,5 @@ const _params_ = getProcessParams()
 if (_params_.length === 0) {
   process.stderr.write('no-file')
 } else {
-  main(_params_[0], _params_[1])
+  main(_params_[0], _params_[1], _params_[2])
 }
-
