@@ -130,6 +130,7 @@ function createGateway({absUrl, absKey, tag, token, storiesPath, statePath, cove
             log('build failed for ' + item.id + ': ' + (e instanceof Error ? e.message : String(e)))
           }
         }
+        log('pass done: ' + items.length + ' book(s) tagged "' + tag + '", ' + packs().length + ' pack(s) ready')
       } finally {
         running = false
       }
