@@ -1,3 +1,4 @@
+import * as fs from 'fs'
 import {pathToFileURL} from 'node:url'
 import {downloadFile, requestJson} from './Request.js'
 import {stripHtmlTags} from './Strings.js'
@@ -49,12 +50,18 @@ const
 
   // The renderer cannot send an Authorization header from an <img>, and the key must not be in a URL:
   // download the cover here (Bearer) and hand a local file:// URL to the renderer.
-  absDownloadCover = (baseUrl, token, itemId, dstPath) => downloadFile(
-    absCoverUrl(baseUrl, itemId),
-    dstPath,
-    () => {},
-    {'Authorization': 'Bearer ' + token}
-  ).then(() => pathToFileURL(dstPath).href),
+  // An existing file is reused: a queued pack build may still read it (downloadFile would delete it first).
+  absDownloadCover = (baseUrl, token, itemId, dstPath) => {
+    if (fs.existsSync(dstPath)) {
+      return Promise.resolve(pathToFileURL(dstPath).href)
+    }
+    return downloadFile(absCoverUrl(baseUrl, itemId), dstPath, () => {}, {'Authorization': 'Bearer ' + token})
+      .then(() => pathToFileURL(dstPath).href)
+      .catch((e) => {
+        fs.rmSync(dstPath, {force: true}) // never keep a partial file: it would be reused
+        throw e
+      })
+  },
 
   fileTitle = (audioFile) => {
     const tags = audioFile.metaTags || {}

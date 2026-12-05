@@ -351,7 +351,8 @@ const
     )
   }
 
-function main(jsonPath) {
+// stagingName: build in this folder of the stories path and rename it to its final name once complete
+function main(jsonPath, stagingName) {
   try {
     process.stdout.write('*story-saving*0*100*')
     const
@@ -365,7 +366,8 @@ function main(jsonPath) {
         version: 0,
         age: audioList.age,
       },
-      dstPath = getStoriesPath(generateDirNameStory(metadata.title, metadata.uuid, metadata.age, metadata.category)),
+      finalPath = getStoriesPath(generateDirNameStory(metadata.title, metadata.uuid, metadata.age, metadata.category)),
+      dstPath = stagingName ? getStoriesPath(stagingName) : finalPath,
       dstPathImages = path.join(dstPath, 'images'),
       dstPathAudio = path.join(dstPath, 'audios'),
       flatAudioList = audioListToFlatArray(audioList),
@@ -516,9 +518,13 @@ function main(jsonPath) {
                               fs.writeFileSync(path.join(dstPath, 'nodes.json'), JSON.stringify(nodes))
                               fs.writeFileSync(path.join(dstPath, 'notes.json'), JSON.stringify(notes))
                               fs.writeFileSync(path.join(dstPath, 'metadata.json'), JSON.stringify(metadata))
+                              if (dstPath !== finalPath) {
+                                rmDirectory(finalPath)
+                                fs.renameSync(dstPath, finalPath)
+                              }
                               process.stdout.write('success')
                             })
-                            .catch(() => process.stderr.write('file-not-found'))
+                            .catch((e) => process.stderr.write(e instanceof Error ? e.toString() : 'file-not-found'))
                         },
                         false,
                         false,
@@ -543,6 +549,6 @@ const _params_ = getProcessParams()
 if (_params_.length === 0) {
   process.stderr.write('no-file')
 } else {
-  main(_params_.shift())
+  main(_params_.shift(), _params_.shift())
 }
 

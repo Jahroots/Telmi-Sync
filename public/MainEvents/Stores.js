@@ -1,11 +1,12 @@
 import {ipcMain} from 'electron'
 import * as fs from 'fs'
-import {getStoresPath, getTmpPath, initTmpPath} from './Helpers/AppPaths.js'
+import {getStoresPath, getStoriesPath, getTmpPath, initTmpPath} from './Helpers/AppPaths.js'
 import {requestJsonOrXml} from './Helpers/Request.js'
 import runProcess from './Processes/RunProcess.js'
 import * as path from 'path'
-import {createPathDirectories, rmFile} from './Helpers/Files.js'
+import {createPathDirectories, rmDirectory, rmFile} from './Helpers/Files.js'
 import {stripHtmlTags} from './Helpers/Strings.js'
+import {BUILDING_PREFIX, removeBuildingDirs} from './Helpers/Stories.js'
 import {absCoverUrl, absDownloadCover, absGetItem, absItemToStorePayload} from './Helpers/Audiobookshelf.js'
 import {absVault, ensureAbsUnlocked, readAbsToken} from './Helpers/AbsVaultMain.js'
 
@@ -53,6 +54,8 @@ const checkStore = (store) => {
 }
 
 function mainEventStores(mainWindow) {
+  removeBuildingDirs(getStoriesPath()) // leftovers of a build interrupted by a crash
+
   ipcMain.on(
     'stores-get',
     async () => {
@@ -366,7 +369,7 @@ function mainEventStores(mainWindow) {
   )
 
 
-  let buildTaskRunning = null
+  let buildTaskRunning = null, buildSeq = 0
   ipcMain.on('store-build', async (event, audioList) => {
     mainWindow.webContents.send('store-build-task', audioList.title, 'initialize', 0, 1)
     mainWindow.webContents.send('store-build-waiting', [])
@@ -380,7 +383,10 @@ function mainEventStores(mainWindow) {
       return mainWindow.webContents.send('store-build-task', '', '', 0, 0)
     }
 
-    const pathJson = path.join(initTmpPath('store'), 'store-builder.json')
+    const
+      pathJson = path.join(initTmpPath('store'), 'store-builder.json'),
+      stagingName = BUILDING_PREFIX + (++buildSeq)
+    let succeeded = false
 
     rmFile(pathJson)
     fs.writeFileSync(pathJson, JSON.stringify(audioList))
@@ -388,8 +394,9 @@ function mainEventStores(mainWindow) {
     buildTaskRunning = runProcess(
       mainWindow,
       path.join('Store', 'StoreBuild.js'),
-      [pathJson],
+      [pathJson, stagingName],
       () => {
+        succeeded = true
       },
       (message, current, total) => {
         mainWindow.webContents.send('store-build-task', audioList.title, message, current, total)
@@ -400,6 +407,7 @@ function mainEventStores(mainWindow) {
       () => {
         buildTaskRunning = null
         rmFile(pathJson)
+        succeeded || rmDirectory(getStoriesPath(stagingName)) // cancelled or failed: no half-built pack left
         mainWindow.webContents.send('store-build-task', '', '', 0, 0)
         ipcMain.emit('local-stories-get')
       },

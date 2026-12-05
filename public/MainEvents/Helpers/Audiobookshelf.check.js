@@ -104,6 +104,23 @@ const coverUrl = await absDownloadCover(originUrl, 'TOK', 'li_9', path.join(dir,
 assert.equal(coverUrl, 'file://' + path.join(dir, 'li_9.jpg'))
 assert.equal(seen.origin, 'Bearer TOK')
 
+// an existing cover is reused, not downloaded again (a queued pack build may still read it)
+seen.origin = undefined
+fs.writeFileSync(path.join(dir, 'li_9.jpg'), 'KEEP')
+assert.equal(await absDownloadCover(originUrl, 'TOK', 'li_9', path.join(dir, 'li_9.jpg')), coverUrl)
+assert.equal(seen.origin, undefined, 'no request for an existing cover')
+assert.equal(fs.readFileSync(path.join(dir, 'li_9.jpg'), 'utf8'), 'KEEP')
+
+// a failed download leaves no partial file behind
+const failing = http.createServer((req, res) => {
+  res.writeHead(500)
+  res.end()
+})
+await new Promise((r) => failing.listen(0, '127.0.0.1', r))
+await assert.rejects(absDownloadCover('http://127.0.0.1:' + failing.address().port, 'TOK', 'li_x', path.join(dir, 'li_x.jpg')))
+assert.ok(!fs.existsSync(path.join(dir, 'li_x.jpg')))
+failing.close()
+
 origin.close()
 other.close()
 fs.rmSync(dir, {recursive: true})

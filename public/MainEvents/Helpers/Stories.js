@@ -3,7 +3,20 @@ import * as path from 'path'
 import {rmDirectory} from './Files.js'
 import {stringNormalizeFileName, stringSlugify} from './Strings.js'
 
+// A pack is built in "<BUILDING_PREFIX><id>" inside the stories folder and renamed to its final name when
+// complete: readStories must never see (and delete) a half-built pack.
+const BUILDING_PREFIX = '.building-'
+
 const
+  isBuildingDir = (name) => name.startsWith(BUILDING_PREFIX),
+
+  // leftovers of a build that was interrupted (crash, quit)
+  removeBuildingDirs = (storiesPath) => {
+    if (fs.existsSync(storiesPath)) {
+      fs.readdirSync(storiesPath).filter(isBuildingDir).forEach((d) => rmDirectory(path.join(storiesPath, d)))
+    }
+  },
+
   generateDirNameStory = (title, uuid, age, category) => {
     return stringNormalizeFileName(category || '').substring(0, 32) + '_' +
       (age === undefined ? '' : (age < 10 ? '0' : '') + age).substring(0, 2) + '_' +
@@ -92,6 +105,7 @@ const
       return {stories: [], error:[]}
     }
     const list = fs.readdirSync(storiesPath)
+      .filter((d) => !isBuildingDir(d))
       .reduce(
         (acc, d) => {
           const md = readStoryMetadata(storiesPath, d)
@@ -103,4 +117,4 @@ const
     return list
   }
 
-export {generateDirNameStory, findAgeInStoryName, getMetadataStory, createMetadataFile, readStoryMetadata, readStories}
+export {BUILDING_PREFIX, removeBuildingDirs, generateDirNameStory, findAgeInStoryName, getMetadataStory, createMetadataFile, readStoryMetadata, readStories}
