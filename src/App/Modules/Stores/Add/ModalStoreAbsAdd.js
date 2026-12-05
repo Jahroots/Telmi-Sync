@@ -1,12 +1,14 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react'
 import {useLocale} from '../../../Components/Locale/LocaleHooks.js'
 import {useElectronListener} from '../../../Components/Electron/Hooks/UseElectronEvent.js'
+import {useTaskQueue} from '../../../Components/TaskQueue/TaskQueueHooks.js'
 import ModalLayoutPadded from '../../../Components/Modal/ModalLayoutPadded.js'
 import ModalTitle from '../../../Components/Modal/ModalTitle.js'
 import ModalContent from '../../../Components/Modal/ModalContent.js'
 import ButtonsContainer from '../../../Components/Buttons/ButtonsContainer.js'
 import ButtonIconTextCheck from '../../../Components/Buttons/IconsTexts/ButtonIconTextCheck.js'
 import ButtonIconTextCloud from '../../../Components/Buttons/IconsTexts/ButtonIconTextCloud.js'
+import ButtonIconTextDownload from '../../../Components/Buttons/IconsTexts/ButtonIconTextDownload.js'
 import ButtonIconTextGeneric from '../../../Components/Buttons/IconsTexts/ButtonIconTextGeneric.js'
 import InputText from '../../../Components/Form/Input/InputText.js'
 import InputSelect from '../../../Components/Form/Input/InputSelect.js'
@@ -36,6 +38,7 @@ try {
 function ModalStoreAbsAdd({onValidate, onClose}) {
   const
     {getLocale} = useLocale(),
+    {enqueueAbs} = useTaskQueue(),
     savedUrl = useMemo(() => window.localStorage.getItem(storageKey) || '', []),
     urlRef = useRef(),
     tokenRef = useRef(),
@@ -64,7 +67,9 @@ function ModalStoreAbsAdd({onValidate, onClose}) {
       [getLocale]
     )
 
-  useEffect(askStatus, [askStatus])
+  useEffect(() => {
+    askStatus()
+  }, [askStatus])
 
   useElectronListener('abs-status-data', (s) => setStatus(s), [])
   useElectronListener(
@@ -162,6 +167,15 @@ function ModalStoreAbsAdd({onValidate, onClose}) {
           }
         </ModalContent>
         <ButtonsContainer>
+          {
+            selected.length > 0 &&
+            <ButtonIconTextDownload text={getLocale('abs-build-selected', selected.length)}
+                                    rounded={true}
+                                    onClick={() => {
+                                      enqueueAbs(connRef.current.baseUrl, selected)
+                                      onClose()
+                                    }}/>
+          }
           {
             selected.length > 0 &&
             <ButtonIconTextCheck text={getLocale('abs-add-selected', selected.length)}

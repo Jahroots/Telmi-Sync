@@ -1,7 +1,6 @@
 import {useMemo, useRef} from 'react'
 import {useLocale} from '../../../../Components/Locale/LocaleHooks.js'
-import {useModal} from '../../../../Components/Modal/ModalHooks.js'
-import ModalStoreAudioBuilder from './ModalStoreAudioBuilder.js'
+import {useTaskQueue} from '../../../../Components/TaskQueue/TaskQueueHooks.js'
 import ModalLayoutPadded from '../../../../Components/Modal/ModalLayoutPadded.js'
 import ButtonsContainer from '../../../../Components/Buttons/ButtonsContainer.js'
 import ButtonIconTextCheck from '../../../../Components/Buttons/IconsTexts/ButtonIconTextCheck.js'
@@ -23,7 +22,7 @@ const
 function ModalStoreAudioBuilderForm({store, audioList, onClose}) {
   const
     {getLocale} = useLocale(),
-    {addModal, rmModal} = useModal(),
+    {enqueue} = useTaskQueue(),
     defaultDescription = useMemo(() => audioListToString(audioList).join('\n'), [audioList]),
     titleRef = useRef(),
     categoryRef = useRef(),
@@ -113,21 +112,16 @@ function ModalStoreAudioBuilderForm({store, audioList, onClose}) {
                                      ],
                                      (values) => {
                                        onClose()
-                                       addModal((key) => {
-                                         const modal = <ModalStoreAudioBuilder key={key}
-                                                                               audioList={{
-                                                                                 ...audioList,
-                                                                                 title: values[0],
-                                                                                 category: values[1],
-                                                                                 age: values[2],
-                                                                                 description: values[3],
-                                                                                 paginationImages: values[4],
-                                                                                 titleImages: values[5],
-                                                                                 image: values[6] || audioList.image,
-                                                                                 cover: values[7] || audioList.image,
-                                                                               }}
-                                                                               onClose={() => rmModal(modal)}/>
-                                         return modal
+                                       enqueue({
+                                         ...audioList,
+                                         title: values[0],
+                                         category: values[1],
+                                         age: values[2],
+                                         description: values[3],
+                                         paginationImages: values[4],
+                                         titleImages: values[5],
+                                         image: values[6] || audioList.image,
+                                         cover: values[7] || audioList.image,
                                        })
                                      }
                                    )

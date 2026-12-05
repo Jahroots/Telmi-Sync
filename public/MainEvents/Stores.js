@@ -1,13 +1,11 @@
 import {ipcMain} from 'electron'
 import * as fs from 'fs'
-import {getStoresPath, getStoriesPath, getTmpPath, initTmpPath} from './Helpers/AppPaths.js'
+import {getStoresPath} from './Helpers/AppPaths.js'
 import {requestJsonOrXml} from './Helpers/Request.js'
 import runProcess from './Processes/RunProcess.js'
 import * as path from 'path'
-import {createPathDirectories, rmDirectory, rmFile} from './Helpers/Files.js'
 import {stripHtmlTags} from './Helpers/Strings.js'
-import {BUILDING_PREFIX, removeBuildingDirs} from './Helpers/Stories.js'
-import {absCoverUrl, absDownloadCover, absGetItem, absItemToStorePayload} from './Helpers/Audiobookshelf.js'
+import {loadAbsBookPayload} from './Helpers/AbsBook.js'
 import {absVault, ensureAbsUnlocked, readAbsToken} from './Helpers/AbsVaultMain.js'
 
 // The API key lives in the vault only, never in stores.json
@@ -19,34 +17,6 @@ const cleanAbs = (store) => {
   return {...store, abs: {baseUrl, itemId}}
 }
 
-// origins of the downloads of an audio list
-const audioListOrigins = (audioList, origins = new Set()) => {
-  audioList.audio.forEach((a) => {
-    if (Array.isArray(a.audio)) {
-      return audioListOrigins(a, origins)
-    }
-    [a.download, a.image].forEach((u) => {
-      try {
-        origins.add(new URL(u).origin)
-      } catch (ignored) {
-        // not a URL
-      }
-    })
-  })
-  return origins
-}
-
-// Saved Audiobookshelf keys for the servers of an audio list (sent to StoreBuild via env, not argv).
-// Only asks for the passphrase when the pack really uses a server with a saved key.
-const absTokensForAudioList = async (audioList) => {
-  const origins = [...audioListOrigins(audioList)].filter((o) => absVault.has(o))
-  origins.length && await ensureAbsUnlocked()
-  return origins.reduce((acc, o) => {
-    const token = absVault.get(o)
-    return token === null ? acc : {...acc, [o]: token}
-  }, {})
-}
-
 const checkStore = (store) => {
   return typeof store === 'object' && store !== null &&
     typeof store.name === 'string' && store.name !== '' &&
@@ -54,8 +24,6 @@ const checkStore = (store) => {
 }
 
 function mainEventStores(mainWindow) {
-  removeBuildingDirs(getStoriesPath()) // leftovers of a build interrupted by a crash
-
   ipcMain.on(
     'stores-get',
     async () => {
@@ -208,18 +176,8 @@ function mainEventStores(mainWindow) {
         if (token === null) {
           return mainWindow.webContents.send('error-warning', {title: 'abs-warning-title', message: problem})
         }
-        absGetItem(store.abs.baseUrl, token, store.abs.itemId)
-          .then(async (item) => {
-            const coversPath = getTmpPath('abs-covers')
-            createPathDirectories(coversPath)
-            const cover = await absDownloadCover(
-              store.abs.baseUrl,
-              token,
-              item.id,
-              path.join(coversPath, item.id.replace(/[^A-Za-z0-9_-]/g, '') + '.jpg')
-            ).catch(() => absCoverUrl(store.abs.baseUrl, item.id)) // build still works (header auth), only the preview is missing
-            mainWindow.webContents.send('store-remote-data', absItemToStorePayload(item, store.abs.baseUrl, cover))
-          })
+        loadAbsBookPayload(store.abs.baseUrl, token, store.abs.itemId)
+          .then((payload) => mainWindow.webContents.send('store-remote-data', payload))
           .catch((e) => console.log(e.toString()))
       } else if (checkStore(store)) {
         requestJsonOrXml(store.url, {})
@@ -364,62 +322,6 @@ function mainEventStores(mainWindow) {
     async () => {
       if (downloadTaskRunning !== null) {
         downloadTaskRunning.process.kill()
-      }
-    }
-  )
-
-
-  let buildTaskRunning = null, buildSeq = 0
-  ipcMain.on('store-build', async (event, audioList) => {
-    mainWindow.webContents.send('store-build-task', audioList.title, 'initialize', 0, 1)
-    mainWindow.webContents.send('store-build-waiting', [])
-
-    let absTokens
-    try {
-      absTokens = await absTokensForAudioList(audioList)
-    } catch (e) {
-      // passphrase dialog cancelled: the downloads would fail with 401
-      mainWindow.webContents.send('error-warning', {title: 'abs-warning-title', message: 'abs-vault-locked'})
-      return mainWindow.webContents.send('store-build-task', '', '', 0, 0)
-    }
-
-    const
-      pathJson = path.join(initTmpPath('store'), 'store-builder.json'),
-      stagingName = BUILDING_PREFIX + (++buildSeq)
-    let succeeded = false
-
-    rmFile(pathJson)
-    fs.writeFileSync(pathJson, JSON.stringify(audioList))
-
-    buildTaskRunning = runProcess(
-      mainWindow,
-      path.join('Store', 'StoreBuild.js'),
-      [pathJson, stagingName],
-      () => {
-        succeeded = true
-      },
-      (message, current, total) => {
-        mainWindow.webContents.send('store-build-task', audioList.title, message, current, total)
-      },
-      (error) => {
-        mainWindow.webContents.send('store-build-error', audioList.title, error)
-      },
-      () => {
-        buildTaskRunning = null
-        rmFile(pathJson)
-        succeeded || rmDirectory(getStoriesPath(stagingName)) // cancelled or failed: no half-built pack left
-        mainWindow.webContents.send('store-build-task', '', '', 0, 0)
-        ipcMain.emit('local-stories-get')
-      },
-      {ABS_TOKENS: JSON.stringify(absTokens)}
-    )
-  })
-
-  ipcMain.on(
-    'store-build-cancel',
-    async () => {
-      if (buildTaskRunning !== null) {
-        buildTaskRunning.process.kill()
       }
     }
   )

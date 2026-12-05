@@ -1,0 +1,38 @@
+@use "src/App/variables" as *;
+
+.panel {
+  position: fixed;
+  z-index: 1100;
+  top: 60px;
+  right: 15px;
+  max-height: calc(100vh - 90px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: $purple;
+  border-radius: 0 0 20px 20px;
+  box-shadow: 0 10px 30px $black60;
+}
+
+.header {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 15px;
+}
+
+.title {
+  font-size: 18px;
+}
+
+.actions {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+
+.empty {
+  padding: 15px;
+  font-size: 14px;
+}

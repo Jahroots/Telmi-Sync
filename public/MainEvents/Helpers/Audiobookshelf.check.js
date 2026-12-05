@@ -9,6 +9,7 @@ import {
   absGetItems,
   absGetLibraries,
   absItemToStorePayload,
+  absPayloadToAudioList,
   parseSegment,
   stripSegment
 } from './Audiobookshelf.js'
@@ -47,6 +48,22 @@ assert.equal(stripSegment(p2.data[0].download), stripSegment(p2.data[1].download
 assert.equal(parseSegment(p1.data[0].download), null)
 
 assert.ok(!/token/i.test(JSON.stringify([p1, p2])), 'no token anywhere in the payload')
+
+// whole-book audio list (batch creation, no metadata form)
+const list = absPayloadToAudioList(p1)
+assert.equal(list.title, 'Le Petit Prince')
+assert.equal(list.category, 'Saint-Exupéry')
+assert.equal(list.question, '', 'no intro question')
+assert.equal(list.age, 0)
+assert.deepEqual([list.paginationImages, list.titleImages], [false, false])
+assert.equal(list.image, cover)
+assert.equal(list.cover, cover)
+assert.deepEqual(list.audio.map((a) => a.title), ['Chap 1', 'Chap 2'], 'source order kept')
+assert.ok(list.audio.every((a) => a.store === 'Le Petit Prince' && a.download.startsWith('https://abs.example.com/api/items/li_1/file/')))
+assert.ok(!/token/i.test(JSON.stringify(list)))
+const list2 = absPayloadToAudioList(p2)
+assert.deepEqual(list2.audio.map((a) => a.title), ['Un', 'Deux'])
+assert.ok(list2.audio.every((a) => parseSegment(a.download) !== null), 'm4b chapters keep their segment')
 
 // client: Bearer header + response parsing against a fake ABS
 const server = http.createServer((req, res) => {

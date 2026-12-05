@@ -126,6 +126,21 @@ const
     }
   }
 
+// Whole-book audio list for StoreBuild, without the metadata form (title = book title, category = author,
+// age 0, cover from Audiobookshelf, no intro question, all chapters in Audiobookshelf order).
+const absPayloadToAudioList = (payload) => ({
+  title: payload.store.title,
+  question: '',
+  category: payload.store.copyright,
+  age: 0,
+  description: payload.store.description,
+  paginationImages: false,
+  titleImages: false,
+  image: payload.store.cover,
+  cover: payload.store.cover,
+  audio: payload.data.map((d) => ({...d, store: payload.store.title}))
+})
+
 export {
   parseSegment,
   stripSegment,
@@ -134,5 +149,6 @@ export {
   absGetItem,
   absCoverUrl,
   absDownloadCover,
-  absItemToStorePayload
+  absItemToStorePayload,
+  absPayloadToAudioList
 }

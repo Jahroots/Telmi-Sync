@@ -19,6 +19,8 @@ import ButtonIconGear from '../../Components/Buttons/Icons/ButtonIconGear.js'
 import TopButtonNavigation from './TopButtonNavigation.js'
 import ButtonLangChooser from '../../Components/Locale/ButtonLangChooser.js'
 import ButtonUpdate from './ButtonUpdate.js'
+import ButtonTaskQueue from './ButtonTaskQueue.js'
+import {useTaskQueue} from '../../Components/TaskQueue/TaskQueueHooks.js'
 import ModalTelmiSyncParamsForm from '../../Modules/TelmiSyncParams/ModalTelmiSyncParamsForm.js'
 import ButtonIconTextSmartphone from '../../Components/Buttons/IconsTexts/ButtonIconTextSmartphone.js'
 
@@ -32,9 +34,18 @@ function TopBar({currentModule}) {
   const
     {getLocale} = useLocale(),
     {addModal, rmModal} = useModal(),
+    {isActive: isBuildActive} = useTaskQueue(),
     onMaximize = useCallback(() => ipcRenderer.send('window-maximize'), []),
     onMinimize = useCallback(() => ipcRenderer.send('window-minimize'), []),
-    onClose = useCallback(() => ipcRenderer.send('close'), []),
+    onClose = useCallback(
+      () => {
+        // the queue is not saved: quitting abandons the packs being built or waiting
+        if (!isBuildActive || window.confirm(getLocale('build-queue-quit-confirm'))) {
+          ipcRenderer.send('close')
+        }
+      },
+      [isBuildActive, getLocale]
+    ),
     onParameters = useCallback(
       () => {
         addModal((key) => {
@@ -74,6 +85,7 @@ function TopBar({currentModule}) {
       </ul>
     </div>
     <ul className={styles.buttons}>
+      <li><ButtonTaskQueue/></li>
       <li><ButtonUpdate/></li>
       <li><ButtonLangChooser/></li>
       <li><ButtonIconGear title={getLocale('telmi-sync-parameters', '')}
