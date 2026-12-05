@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { useLocale } from '../../../Components/Locale/LocaleHooks.js'
 import { useModal } from '../../../Components/Modal/ModalHooks.js'
+import { useTaskQueue } from '../../../Components/TaskQueue/TaskQueueHooks.js'
 import ButtonIconAnglesLeft from '../../../Components/Buttons/Icons/ButtonIconAnglesLeft.js'
 import ButtonIconGear from '../../../Components/Buttons/Icons/ButtonIconGear.js'
 import ButtonIconEject from '../../../Components/Buttons/Icons/ButtonIconEject.js'
@@ -17,6 +18,7 @@ function TelmiOSDetected ({telmiOS, onTransfer, children}) {
   const
     {getLocale} = useLocale(),
     {addModal, rmModal} = useModal(),
+    {isTransferActive} = useTaskQueue(),
     onTelmiOSParams = useCallback(
       () => {
         addModal(
@@ -36,6 +38,10 @@ function TelmiOSDetected ({telmiOS, onTransfer, children}) {
     ),
     onTelmiOSEject = useCallback(
       () => {
+        // ejecting while stories are being sent would interrupt them
+        if (isTransferActive && !window.confirm(getLocale('task-queue-eject-confirm'))) {
+          return
+        }
         addModal(
           (key) => {
             const modal = <ModalTelmiOSEject key={key}
@@ -45,7 +51,7 @@ function TelmiOSDetected ({telmiOS, onTransfer, children}) {
           }
         )
       },
-      [telmiOS, addModal, rmModal]
+      [telmiOS, addModal, rmModal, isTransferActive, getLocale]
     )
 
   return <>

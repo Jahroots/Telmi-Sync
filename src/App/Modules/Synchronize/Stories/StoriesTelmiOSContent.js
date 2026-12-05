@@ -1,9 +1,8 @@
 import { useCallback, useState } from 'react'
 import { useTelmiOS } from '../../../Components/TelmiOS/TelmiOSHooks.js'
-import { useModal } from '../../../Components/Modal/ModalHooks.js'
+import { useTaskQueue } from '../../../Components/TaskQueue/TaskQueueHooks.js'
 
 import StoriesTable from './StoriesTable.js'
-import ModalStoriesTransfer from './ModalStoriesTransfer.js'
 import TelmiOSLayout from '../TelmiOS/TelmiOSLayout.js'
 
 import styles from '../Synchronize.module.scss'
@@ -12,7 +11,7 @@ const {ipcRenderer} = window.require('electron')
 
 function StoriesTelmiOSContent ({selectedLocalStories, setSelectedLocalStories}) {
   const
-    {addModal, rmModal} = useModal(),
+    {enqueueTransfer} = useTaskQueue(),
     telmiOS = useTelmiOS(),
     [selectedTelmiOSStories, setSelectedTelmiOSStories] = useState([]),
     onDelete = useCallback(
@@ -21,18 +20,10 @@ function StoriesTelmiOSContent ({selectedLocalStories, setSelectedLocalStories})
     ),
     onTransfer = useCallback(
       () => {
-        addModal((key) => {
-          const modal = <ModalStoriesTransfer key={key}
-                                              stories={selectedLocalStories}
-                                              telmiOS={telmiOS}
-                                              onClose={() => {
-                                                rmModal(modal)
-                                                setSelectedLocalStories([])
-                                              }}/>
-          return modal
-        })
+        enqueueTransfer(telmiOS, selectedLocalStories)
+        setSelectedLocalStories([])
       },
-      [telmiOS, setSelectedLocalStories, selectedLocalStories, addModal, rmModal]
+      [telmiOS, setSelectedLocalStories, selectedLocalStories, enqueueTransfer]
     )
 
   return <TelmiOSLayout telmiOS={telmiOS}

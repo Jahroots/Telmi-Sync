@@ -3,18 +3,26 @@ import {useElectronEmitter, useElectronListener} from '../Electron/Hooks/UseElec
 import TaskQueueContext from './TaskQueueContext.js'
 import TaskQueuePanel from './TaskQueuePanel.js'
 
-const {ipcRenderer} = window.require('electron')
+const
+  {ipcRenderer} = window.require('electron'),
+  emptyQueue = {running: null, waiting: [], finished: []},
+  isQueueActive = (queue) => queue.running !== null || queue.waiting.length > 0
 
-// Pack builds run one after the other in the main process; this holds its latest snapshot.
+// Two queues run in the main process, each one task at a time: pack builds ('build') and story transfers to
+// the Miyoo ('transfer'). This holds their latest snapshots and the panel state.
 function TaskQueueProvider({children}) {
   const
-    [queue, setQueue] = useState({running: null, waiting: [], finished: []}),
+    [build, setBuild] = useState(emptyQueue),
+    [transfer, setTransfer] = useState(emptyQueue),
     [panelOpen, setPanelOpen] = useState(false),
     [preparing, setPreparing] = useState(false),
     value = useMemo(
       () => ({
-        queue,
-        isActive: queue.running !== null || queue.waiting.length > 0,
+        build,
+        transfer,
+        isActive: isQueueActive(build) || isQueueActive(transfer),
+        isTransferActive: isQueueActive(transfer),
+        hasResults: build.finished.length > 0 || transfer.finished.length > 0,
         panelOpen,
         preparing,
         togglePanel: () => setPanelOpen((open) => !open),
@@ -29,22 +37,31 @@ function TaskQueueProvider({children}) {
           setPreparing(true)
           setPanelOpen(true)
         },
-        cancel: (id) => ipcRenderer.send('store-build-cancel', id),
-        clearFinished: () => ipcRenderer.send('store-build-clear')
+        enqueueTransfer: (device, stories) => {
+          ipcRenderer.send('stories-transfer-enqueue', device, stories)
+          setPanelOpen(true)
+        },
+        cancel: (kind, id) => ipcRenderer.send(kind === 'build' ? 'store-build-cancel' : 'stories-transfer-cancel', id),
+        clearFinished: () => {
+          ipcRenderer.send('store-build-clear')
+          ipcRenderer.send('stories-transfer-clear')
+        }
       }),
-      [queue, panelOpen, preparing]
+      [build, transfer, panelOpen, preparing]
     )
 
   // the main process always sends a snapshot once it has handled an enqueue (success or not)
   useElectronListener(
     'store-build-queue-data',
     (snapshot) => {
-      setQueue(snapshot)
+      setBuild(snapshot)
       setPreparing(false)
     },
     []
   )
+  useElectronListener('stories-transfer-queue-data', (snapshot) => setTransfer(snapshot), [])
   useElectronEmitter('store-build-queue-get', [])
+  useElectronEmitter('stories-transfer-queue-get', [])
 
   return <TaskQueueContext.Provider value={value}>
     {children}

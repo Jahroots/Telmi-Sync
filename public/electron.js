@@ -8,6 +8,7 @@ import mainEventLocalMusicReader from './MainEvents/LocalMusic.js'
 import mainEventStores from './MainEvents/Stores.js'
 import mainEventAudiobookshelf from './MainEvents/Audiobookshelf.js'
 import mainEventStoreBuildQueue from './MainEvents/StoreBuildQueue.js'
+import mainEventStoryTransferQueue from './MainEvents/StoryTransferQueue.js'
 import mainEventRSSFeed from './MainEvents/RSSFeed.js'
 import mainEventTelmiOS from './MainEvents/TelmiOS.js'
 import mainEventTelmiOSStoriesReader from './MainEvents/TelmiOSStories.js'
@@ -51,6 +52,7 @@ function createWindow() {
   mainEventLocalMusicReader(mainWindow)
   mainEventStores(mainWindow)
   mainEventAudiobookshelf(mainWindow)
+  mainEventStoryTransferQueue(mainWindow)
   mainEventStoreBuildQueue(mainWindow)
   mainEventRSSFeed(mainWindow)
   mainEventTelmiOS(mainWindow)

@@ -34,17 +34,17 @@ function TopBar({currentModule}) {
   const
     {getLocale} = useLocale(),
     {addModal, rmModal} = useModal(),
-    {isActive: isBuildActive} = useTaskQueue(),
+    {isActive: isTaskActive} = useTaskQueue(),
     onMaximize = useCallback(() => ipcRenderer.send('window-maximize'), []),
     onMinimize = useCallback(() => ipcRenderer.send('window-minimize'), []),
     onClose = useCallback(
       () => {
-        // the queue is not saved: quitting abandons the packs being built or waiting
-        if (!isBuildActive || window.confirm(getLocale('build-queue-quit-confirm'))) {
+        // the queues are not saved: quitting abandons the tasks running or waiting
+        if (!isTaskActive || window.confirm(getLocale('task-queue-quit-confirm'))) {
           ipcRenderer.send('close')
         }
       },
-      [isBuildActive, getLocale]
+      [isTaskActive, getLocale]
     ),
     onParameters = useCallback(
       () => {
