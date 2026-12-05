@@ -1,5 +1,6 @@
 import { useLocale } from '../Locale/LocaleHooks.js'
 import { useCallback } from 'react'
+import { localFileUrl } from '../../Helpers/LocalFile.js'
 
 import ButtonIconTrash from '../Buttons/Icons/ButtonIconTrash.js'
 import ButtonIconWave from '../Buttons/Icons/ButtonIconWave.js'
@@ -81,7 +82,7 @@ function TableCell ({data, selected, onSelect, onPlay, onStudio, onInfo, onOptim
     {data.cellSubtitle && <p className={styles.cellSubtitle} title={data.cellSubtitle}><span className={styles.cellEllipsis}>{data.cellSubtitle}</span></p>}
     <div className={styles.imageContainer}>
       {ImageTop && <ImageTop data={data}/>}
-      <img src={data.image} className={styles.cellImage} alt="" loading="lazy"/>
+      <img src={localFileUrl(data.image)} className={styles.cellImage} alt="" loading="lazy"/>
       {data.cellLabelIcon && <p className={styles.cellImageLabel} title={data.cellLabelIconText}>{data.cellLabelIcon}</p>}
     </div>
     {

@@ -1,5 +1,6 @@
 import {useCallback} from 'react'
 import {useLocale} from '../../../../Components/Locale/LocaleHooks.js'
+import {localFileUrl} from '../../../../Helpers/LocalFile.js'
 import {useStudioStoryUpdater} from '../Providers/StudioStoryHooks.js'
 import {addNote, addStage, addStageOption} from '../StudioNodesHelpers.js'
 import {metadataToStartStageObject} from '../StudioStartStageHelpers.js'
@@ -79,7 +80,7 @@ function StudioStoryNodeStage({
           {isOkButton && <li className={styles.iconText} title={getLocale('press-a-to-go-next')}>A</li>}
         </ul>
         <div className={styles.nodeStageImg}>
-          {image && <img src={image + '?version=' + version} alt=""/>}
+          {image && <img src={localFileUrl(image) + '?version=' + version} alt=""/>}
         </div>
         <h3 className={styles.nodeStageTitle}>{title}</h3>
         {isSelected && <ButtonIconPlus className={styles.nodeStageButtonAdd}

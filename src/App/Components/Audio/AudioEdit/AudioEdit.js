@@ -1,5 +1,6 @@
 import {useEffect, useMemo, useState} from 'react'
 import {useLocale} from '../../Locale/LocaleHooks.js'
+import {localFileUrl} from '../../../Helpers/LocalFile.js'
 import AudioWaveformContainer from './AudioWaveformContainer.js'
 import ButtonIconPlay from '../../Buttons/Icons/ButtonIconPlay.js'
 import ButtonIconMagnifyingGlassMinus from '../../Buttons/Icons/ButtonIconMagnifyingGlassMinus.js'
@@ -37,7 +38,7 @@ function AudioEdit({mp3Path, setNewMp3Path}) {
 
   useEffect(
     () => {
-      const audio = new Audio(mp3Path + '?nocache=' + Date.now())
+      const audio = new Audio(localFileUrl(mp3Path) + '?nocache=' + Date.now())
 
       setPlayer({audio, isPlaying: false})
 

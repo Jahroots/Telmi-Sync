@@ -1,5 +1,6 @@
 import {useCallback} from 'react'
 import {useLocale} from '../Locale/LocaleHooks.js'
+import {localFileUrl} from '../../Helpers/LocalFile.js'
 import {checkGroupDisplayValue, isCellSelected} from './TableHelpers.js'
 import ButtonIconSquareCheck from '../Buttons/Icons/ButtonIconSquareCheck.js'
 import ButtonIconGrip from '../Buttons/Icons/ButtonIconGrip.js'
@@ -116,7 +117,7 @@ function TableGroup({
             }
           </ul> :
           <div className={styles.groupList}>
-            <img className={styles.groupListImage} src={data.tableChildren[0].image} alt="" loading="lazy"/>
+            <img className={styles.groupListImage} src={localFileUrl(data.tableChildren[0].image)} alt="" loading="lazy"/>
             <ul className={styles.listContainer}>
               {
                 data.tableChildren.map(
