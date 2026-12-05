@@ -77,7 +77,7 @@ const setup = async ({failures = 0} = {}) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'telmi-gateway-'))
   const storiesPath = path.join(dir, 'stories')
   fs.mkdirSync(storiesPath)
-  const builds = []
+  const builds = [], logs = []
   // writes a pack the way StoreBuild does: staging folder, then renamed to its final name
   const buildPack = async (audioList, stagingName) => {
     builds.push({audioList, stagingName})
@@ -101,7 +101,8 @@ const setup = async ({failures = 0} = {}) => {
     storiesPath,
     statePath: path.join(dir, 'state.json'),
     coversPath: path.join(dir, 'covers'),
-    buildPack
+    buildPack,
+    log: (message) => logs.push(message)
   })
   const gwServer = await listen(gateway.handler)
   const base = 'http://127.0.0.1:' + gwServer.address().port
@@ -111,7 +112,7 @@ const setup = async ({failures = 0} = {}) => {
     gwServer.close()
     fs.rmSync(dir, {recursive: true, force: true})
   }
-  return {abs, gateway, builds, storiesPath, get, close}
+  return {abs, gateway, builds, logs, storiesPath, get, close}
 }
 
 test('builds only the tagged books that have audio, with a stable uuid', async () => {
@@ -126,6 +127,17 @@ test('builds only the tagged books that have audio, with a stable uuid', async (
     assert.equal(audioList.category, 'Author')
     assert.deepEqual(audioList.audio.map((a) => a.title), ['01', 'Part 2']) // ABS file order
     assert.ok(audioList.audio.every((a) => !a.download.includes(ABS_KEY)))
+  } finally {
+    t.close()
+  }
+})
+
+test('says so when a tagged book has no audio file (an ebook)', async () => {
+  const t = await setup()
+  try {
+    await t.gateway.syncOnce()
+    assert.ok(t.logs.includes('ignored, tagged but no audio file: No audio'))
+    assert.ok(t.logs.some((l) => l.startsWith('pass done: 1 book(s)')))
   } finally {
     t.close()
   }

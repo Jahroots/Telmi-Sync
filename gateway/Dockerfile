@@ -13,11 +13,15 @@ RUN echo '{"type":"module","private":true}' > package.json \
   && npm install --omit=dev --ignore-scripts --no-audit --no-fund xml2js@0.6.2
 
 COPY public/MainEvents ./public/MainEvents
-COPY extraResources/piper/linux/arm64 ./extraResources/piper/linux/arm64
+# Both architectures (about 50 MB each): StoreBuild picks piper/linux/<process.arch>, so the same image
+# works on a Raspberry Pi (arm64) and on a PC (x64).
+COPY extraResources/piper/linux ./extraResources/piper/linux
 COPY extraResources/piper/voices ./extraResources/piper/voices
 COPY gateway ./gateway
 
-# Packs, state and Telmi tmp files live in $HOME/.telmi: keep /data on a volume (owned by uid 1000).
+# Packs, state and Telmi tmp files live in $HOME/.telmi: keep /data on a volume. A named volume inherits the
+# owner of this folder; a bind mount keeps the host folder's owner (chown it to 1000:1000).
+RUN mkdir -p /data && chown node:node /data
 ENV HOME=/data
 VOLUME /data
 EXPOSE 8080

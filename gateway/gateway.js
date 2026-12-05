@@ -32,7 +32,7 @@ const
 
   // Books of every book library that carry the tag and have audio files. Audiobookshelf does the filtering:
   // filter=tags.<base64 of the tag> (the minified list does not carry the tags). The match is exact, case included.
-  absTaggedItems = async (absUrl, absKey, tag) => {
+  absTaggedItems = async (absUrl, absKey, tag, onSkip = () => {}) => {
     const
       auth = {'Authorization': 'Bearer ' + absKey},
       filter = encodeURIComponent('tags.' + Buffer.from(tag, 'utf8').toString('base64')),
@@ -45,6 +45,8 @@ const
       for (const i of res.results) {
         if (i.media.numAudioFiles > 0) {
           items.push({id: i.id, updatedAt: i.updatedAt || 0})
+        } else {
+          onSkip(i.media.metadata.title || i.id) // an ebook, for instance
         }
       }
     }
@@ -93,7 +95,7 @@ function createGateway({absUrl, absKey, tag, token, storiesPath, statePath, cove
       running = true
       try {
         const
-          items = await absTaggedItems(absUrl, absKey, tag),
+          items = await absTaggedItems(absUrl, absKey, tag, (title) => log('ignored, tagged but no audio file: ' + title)),
           wanted = new Set(items.map((i) => i.id))
 
         // tag removed: the pack leaves the gateway (the Miyoo keeps an installed story)

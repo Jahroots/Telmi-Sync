@@ -53,6 +53,15 @@ services:
 
 Les deux secrets vont dans le fichier `.env` du compose, pas dans le YAML.
 
+Le conteneur tourne avec l'utilisateur `node` (uid 1000). Un dossier de l'hôte monté sur `/data` doit lui
+appartenir, sinon la passerelle s'arrête avec `EACCES: permission denied, mkdir '/data/.telmi/bin'` :
+
+```sh
+sudo chown -R 1000:1000 ./telmi-gateway
+```
+
+Un volume nommé (`telmi-data:/data`) n'a pas ce souci.
+
 ## Accès public (Cloudflare Zero Trust)
 
 Dans le tableau de bord Zero Trust, ajouter au tunnel existant un **nom d'hôte public**, par exemple
